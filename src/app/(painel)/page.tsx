@@ -1,153 +1,150 @@
-import { IconeRadar } from "@/components/icone-radar";
-import { modalidades } from "@/modalidades";
-import { sair } from "./acoes";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BotaoVarredura, type EstadoBotaoJson } from "@/components/botao-varredura";
+import { CartaoOportunidade } from "@/components/cartao-oportunidade";
+import { Aviso, CabecalhoPagina, EstadoVazio } from "@/components/estrutura";
+import { IconeEstrela, IconeLista, IconeRelogio, IconeAtualizar } from "@/components/icones";
+import { carregarConfiguracoes } from "@/core/db/configuracoes";
+import { resumoPainel } from "@/core/db/painel";
+import { formatarQuando, proximaVarredura, tempoAte, tempoDesde } from "@/core/formato";
+import { estadoBotaoVarredura } from "@/core/varredura-manual";
+import { bancoDoPainel } from "@/servidor/banco";
 
-/**
- * Página provisória: confirma que o sistema está no ar e mostra o andamento da construção.
- * Na fase 7 ela vira o Painel geral (CLAUDE.md, seção 12).
- */
+export const metadata: Metadata = { title: "Painel" };
 
-type EstadoFase = "concluida" | "proxima" | "pendente";
+const ROTULO_STATUS_VARREDURA = {
+  em_andamento: "em andamento",
+  concluida: "concluída",
+  falhou: "com erro",
+  fora_da_janela: "fora da janela",
+} as const;
 
-const fases: { numero: number; titulo: string; estado: EstadoFase }[] = [
-  { numero: 1, titulo: "Fundação", estado: "concluida" },
-  { numero: 2, titulo: "Segurança e PIN", estado: "concluida" },
-  { numero: 3, titulo: "Banco de dados", estado: "concluida" },
-  { numero: 4, titulo: "Investigação do 99Freelas", estado: "concluida" },
-  { numero: 5, titulo: "Adapter 99Freelas e pipeline", estado: "concluida" },
-  { numero: 6, titulo: "Triagem com IA", estado: "concluida" },
-  { numero: 7, titulo: "Painel", estado: "proxima" },
-  { numero: 8, titulo: "PWA e notificações", estado: "pendente" },
-  { numero: 9, titulo: "Varredura agendada", estado: "pendente" },
-  { numero: 10, titulo: "Adapter Workana", estado: "pendente" },
-  { numero: 11, titulo: "Novas fontes (GetNinjas, Trampos.co, BRFreelas)", estado: "pendente" },
-  { numero: 12, titulo: "Saúde e aprendizado", estado: "pendente" },
-];
+const dataLonga = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
 
-const rotuloEstado: Record<EstadoFase, string> = {
-  concluida: "Concluída",
-  proxima: "Próxima",
-  pendente: "Pendente",
-};
-
-const estiloEstado: Record<EstadoFase, string> = {
-  concluida: "bg-nota-alta-fundo text-nota-alta",
-  proxima: "bg-destaque-sutil text-destaque",
-  pendente: "bg-superficie-sutil text-texto-suave",
-};
-
-function IconeEstado({ estado }: { estado: EstadoFase }) {
-  if (estado === "concluida") {
-    return (
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4" fill="currentColor">
-        <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" />
-      </svg>
-    );
-  }
-  return <span aria-hidden="true" className={`size-2 rounded-full ${estado === "proxima" ? "bg-destaque" : "bg-borda"}`} />;
+function Indicador({
+  rotulo,
+  valor,
+  detalhe,
+  icone,
+}: {
+  rotulo: string;
+  valor: React.ReactNode;
+  detalhe?: React.ReactNode;
+  icone: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-borda bg-superficie p-4 shadow-cartao">
+      <div className="flex items-center gap-2 text-xs font-medium text-texto-suave">
+        {icone}
+        {rotulo}
+      </div>
+      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{valor}</p>
+      {detalhe && <p className="mt-0.5 truncate text-xs text-texto-suave">{detalhe}</p>}
+    </div>
+  );
 }
 
-export default function PaginaInicial() {
-  const concluidas = fases.filter((fase) => fase.estado === "concluida").length;
-  const progresso = Math.round((concluidas / fases.length) * 100);
+export default async function PaginaPainel() {
+  const banco = bancoDoPainel();
+  const agora = new Date();
+  const hoje = dataLonga.format(agora);
+
+  if (!banco.ok) {
+    return (
+      <div className="space-y-6">
+        <CabecalhoPagina titulo="Painel" descricao={hoje} />
+        <Aviso tipo="atencao">O banco não está configurado: defina {banco.faltando.join(" e ")}.</Aviso>
+      </div>
+    );
+  }
+
+  const [resumo, config] = await Promise.all([resumoPainel(banco.db, agora), carregarConfiguracoes(banco.db)]);
+  const ultima = resumo.ultimaVarredura;
+  const proxima = proximaVarredura(agora, config);
+  const botao = estadoBotaoVarredura(ultima, config.cooldownManualMin, agora);
+  const botaoJson: EstadoBotaoJson =
+    botao.estado === "em_andamento"
+      ? { estado: "em_andamento", desde: botao.desde.toISOString() }
+      : botao.estado === "espera"
+        ? { estado: "espera", disponivelEm: botao.disponivelEm.toISOString() }
+        : { estado: "disponivel" };
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:pt-10">
-      <header className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-destaque text-destaque-contraste shadow-cartao">
-          <IconeRadar />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Radar de Freelas</h1>
-          <p className="text-sm text-texto-suave">Triagem de oportunidades que valem uma proposta</p>
-        </div>
-        <form action={sair} className="shrink-0">
-          <button
-            type="submit"
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-borda bg-superficie px-3.5 text-sm font-medium text-texto-suave shadow-cartao transition-colors duration-150 hover:bg-superficie-sutil hover:text-texto"
+    <div className="space-y-6">
+      <CabecalhoPagina
+        titulo="Painel"
+        descricao={hoje.charAt(0).toUpperCase() + hoje.slice(1)}
+        acoes={<BotaoVarredura inicial={botaoJson} />}
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Indicador
+          rotulo="Novas hoje"
+          icone={<IconeLista tamanho="size-4" />}
+          valor={resumo.novasHoje}
+          detalhe="encaixam ou talvez"
+        />
+        <Indicador
+          rotulo="Melhor nota hoje"
+          icone={<IconeEstrela tamanho="size-4" />}
+          valor={resumo.melhorNotaHoje ?? "—"}
+          detalhe={resumo.melhorNotaHoje === null ? "nenhuma ainda" : `mínimo para avisar: ${config.notaMinimaNotificacao}`}
+        />
+        <Indicador
+          rotulo="Última varredura"
+          icone={<IconeAtualizar tamanho="size-4" />}
+          valor={ultima ? tempoDesde(ultima.inicio, agora) : "—"}
+          detalhe={ultima ? `${formatarQuando(ultima.inicio, agora)}, ${ROTULO_STATUS_VARREDURA[ultima.status]}` : "nenhuma ainda"}
+        />
+        <Indicador
+          rotulo="Próxima agendada"
+          icone={<IconeRelogio tamanho="size-4" />}
+          valor={proxima ? tempoAte(proxima, agora) : "—"}
+          detalhe={proxima ? formatarQuando(proxima, agora) : "sem dias ativos"}
+        />
+      </div>
+
+      {resumo.pendentes > 0 && (
+        <Aviso>
+          {resumo.pendentes === 1 ? "1 projeto aguarda" : `${resumo.pendentes} projetos aguardam`} análise da IA. Eles entram
+          primeiro na próxima varredura.
+        </Aviso>
+      )}
+
+      <section aria-labelledby="melhores-titulo" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="melhores-titulo" className="text-base font-semibold">
+            Melhores oportunidades abertas
+          </h2>
+          <Link
+            href="/oportunidades"
+            className="inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-xl px-3 text-sm font-medium text-destaque transition-colors hover:bg-destaque-sutil"
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 17H4.5A1.5 1.5 0 0 1 3 15.5v-11A1.5 1.5 0 0 1 4.5 3H8" />
-              <path d="m13 14 4-4-4-4" />
-              <path d="M17 10H8" />
-            </svg>
-            <span className="sr-only sm:not-sr-only">Sair</span>
-          </button>
-        </form>
-      </header>
-
-      <section aria-labelledby="titulo-status" className="rounded-2xl border border-borda bg-superficie p-5 shadow-cartao sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="titulo-status" className="text-base font-semibold sm:text-lg">Banco estruturado</h2>
-            <p className="mt-1 text-sm leading-relaxed text-texto-suave">
-              Painel protegido por PIN e banco pronto, com acesso só pelo servidor. As telas do painel entram na fase 7.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-nota-alta-fundo px-3 py-1 text-xs font-medium text-nota-alta">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-            No ar
-          </span>
+            Ver todas
+          </Link>
         </div>
 
-        <div className="mt-5">
-          <div className="flex items-baseline justify-between text-sm">
-            <span className="font-medium">Construção</span>
-            <span className="tabular-nums text-texto-suave">
-              {concluidas} de {fases.length} fases
-            </span>
-          </div>
-          <div
-            role="progressbar"
-            aria-label="Progresso da construção"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progresso}
-            className="mt-2 h-2 overflow-hidden rounded-full bg-superficie-sutil"
-          >
-            <div className="h-full rounded-full bg-destaque transition-[width] duration-500 ease-out" style={{ width: `${progresso}%` }} />
-          </div>
-        </div>
+        {resumo.melhores.length === 0 ? (
+          <EstadoVazio
+            icone={<IconeLista />}
+            titulo="Nenhuma oportunidade aberta agora"
+            descricao="Quando a IA encontrar projetos que encaixam no seu perfil, eles aparecem aqui, dos melhores para os piores."
+          />
+        ) : (
+          <ul className="space-y-3">
+            {resumo.melhores.map((oportunidade) => (
+              <li key={oportunidade.id}>
+                <CartaoOportunidade oportunidade={oportunidade} agora={agora} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
-
-      <section aria-labelledby="titulo-fases" className="rounded-2xl border border-borda bg-superficie shadow-cartao">
-        <h2 id="titulo-fases" className="px-5 pt-5 text-base font-semibold sm:px-6">
-          Fases
-        </h2>
-        <ol className="mt-3 divide-y divide-borda">
-          {fases.map((fase) => (
-            <li key={fase.numero} className="flex min-h-14 items-center gap-3 px-5 py-3 sm:px-6">
-              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-texto-suave">{fase.numero}</span>
-              <span className={`min-w-0 flex-1 text-sm ${fase.estado === "pendente" ? "text-texto-suave" : "font-medium"}`}>
-                {fase.titulo}
-              </span>
-              <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${estiloEstado[fase.estado]}`}>
-                <IconeEstado estado={fase.estado} />
-                {rotuloEstado[fase.estado]}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section aria-labelledby="titulo-modalidades" className="rounded-2xl border border-borda bg-superficie p-5 shadow-cartao sm:p-6">
-        <h2 id="titulo-modalidades" className="text-base font-semibold">
-          Modalidades registradas
-        </h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-          {modalidades.map((modalidade) => (
-            <li key={modalidade.id} className="rounded-xl border border-borda bg-superficie-sutil p-4">
-              <p className="font-medium">{modalidade.nome}</p>
-              <p className="mt-1 text-sm text-texto-suave">{modalidade.descricao}</p>
-              <p className="mt-3 text-xs text-texto-suave">
-                {modalidade.fontes.length === 0
-                  ? "Nenhuma fonte ativa ainda"
-                  : `${modalidade.fontes.length} ${modalidade.fontes.length === 1 ? "fonte ativa" : "fontes ativas"}`}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+    </div>
   );
 }

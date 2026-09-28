@@ -2,63 +2,17 @@
 
 /*
  * Tokens de design do Radar de Freelas.
- * Todas as combinações texto/fundo abaixo atendem WCAG AA (4.5:1 para texto normal).
- * O tema segue o sistema; `data-theme` no <html> permite forçar claro ou escuro no futuro.
+ * O tema ESCURO é o padrão, independentemente do tema do aparelho. O claro é só uma opção manual
+ * (Configurações → Aparência), aplicada com `data-theme="light"` no <html>.
+ * Todas as combinações texto/fundo atendem WCAG AA; `src/tema.test.ts` confere os contrastes.
  */
 :root {
-  color-scheme: light;
-  --fundo: #f5f6f8;
-  --superficie: #ffffff;
-  --superficie-sutil: #f0f2f5;
-  --borda: #e3e6eb;
-  --texto: #0f1728;
-  --texto-suave: #475467;
-  --destaque: #4338ca;
-  --destaque-hover: #3730a3;
-  --destaque-contraste: #ffffff;
-  --destaque-sutil: #eef0ff;
-  --foco: #4338ca;
-  --nota-alta: #067647;
-  --nota-alta-fundo: #ecfdf3;
-  --nota-media: #93370d;
-  --nota-media-fundo: #fffaeb;
-  --nota-baixa: #b42318;
-  --nota-baixa-fundo: #fef3f2;
-  --sombra: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px rgb(16 24 40 / 0.06);
-  --sombra-elevada: 0 2px 4px rgb(16 24 40 / 0.06), 0 12px 32px rgb(16 24 40 / 0.1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --fundo: #0b0f17;
-    --superficie: #131a26;
-    --superficie-sutil: #1a2231;
-    --borda: #263144;
-    --texto: #e8ebf1;
-    --texto-suave: #a4aec0;
-    --destaque: #a5b4fc;
-    --destaque-hover: #c7d2fe;
-    --destaque-contraste: #0b0f17;
-    --destaque-sutil: #1e2340;
-    --foco: #a5b4fc;
-    --nota-alta: #6ce9a6;
-    --nota-alta-fundo: #0f2a1d;
-    --nota-media: #fec84b;
-    --nota-media-fundo: #2b2110;
-    --nota-baixa: #fda29b;
-    --nota-baixa-fundo: #2f1614;
-    --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
-    --sombra-elevada: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
-  }
-}
-
-:root[data-theme="dark"] {
   color-scheme: dark;
   --fundo: #0b0f17;
   --superficie: #131a26;
   --superficie-sutil: #1a2231;
   --borda: #263144;
+  --borda-controle: #6b7a93;
   --texto: #e8ebf1;
   --texto-suave: #a4aec0;
   --destaque: #a5b4fc;
@@ -76,11 +30,36 @@
   --sombra-elevada: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --fundo: #f5f6f8;
+  --superficie: #ffffff;
+  --superficie-sutil: #f0f2f5;
+  --borda: #e3e6eb;
+  --borda-controle: #7c8699;
+  --texto: #0f1728;
+  --texto-suave: #475467;
+  --destaque: #4338ca;
+  --destaque-hover: #3730a3;
+  --destaque-contraste: #ffffff;
+  --destaque-sutil: #eef0ff;
+  --foco: #4338ca;
+  --nota-alta: #067647;
+  --nota-alta-fundo: #ecfdf3;
+  --nota-media: #93370d;
+  --nota-media-fundo: #fffaeb;
+  --nota-baixa: #b42318;
+  --nota-baixa-fundo: #fef3f2;
+  --sombra: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px rgb(16 24 40 / 0.06);
+  --sombra-elevada: 0 2px 4px rgb(16 24 40 / 0.06), 0 12px 32px rgb(16 24 40 / 0.1);
+}
+
 @theme inline {
   --color-fundo: var(--fundo);
   --color-superficie: var(--superficie);
   --color-superficie-sutil: var(--superficie-sutil);
   --color-borda: var(--borda);
+  --color-borda-controle: var(--borda-controle);
   --color-texto: var(--texto);
   --color-texto-suave: var(--texto-suave);
   --color-destaque: var(--destaque);
