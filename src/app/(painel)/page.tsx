@@ -12,8 +12,8 @@ type EstadoFase = "concluida" | "proxima" | "pendente";
 const fases: { numero: number; titulo: string; estado: EstadoFase }[] = [
   { numero: 1, titulo: "Fundação", estado: "concluida" },
   { numero: 2, titulo: "Segurança e PIN", estado: "concluida" },
-  { numero: 3, titulo: "Banco de dados", estado: "proxima" },
-  { numero: 4, titulo: "Investigação do 99Freelas", estado: "pendente" },
+  { numero: 3, titulo: "Banco de dados", estado: "concluida" },
+  { numero: 4, titulo: "Investigação do 99Freelas", estado: "proxima" },
   { numero: 5, titulo: "Adapter 99Freelas e pipeline", estado: "pendente" },
   { numero: 6, titulo: "Triagem com IA", estado: "pendente" },
   { numero: 7, titulo: "Painel", estado: "pendente" },
@@ -78,9 +78,9 @@ export default function PaginaInicial() {
       <section aria-labelledby="titulo-status" className="rounded-2xl border border-borda bg-superficie p-5 shadow-cartao sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="titulo-status" className="text-base font-semibold sm:text-lg">Acesso protegido</h2>
+            <h2 id="titulo-status" className="text-base font-semibold sm:text-lg">Banco estruturado</h2>
             <p className="mt-1 text-sm leading-relaxed text-texto-suave">
-              O painel agora exige PIN, com sessão de 30 dias. As telas do painel entram na fase 7.
+              Painel protegido por PIN e banco pronto, com acesso só pelo servidor. As telas do painel entram na fase 7.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-nota-alta-fundo px-3 py-1 text-xs font-medium text-nota-alta">

@@ -16,9 +16,11 @@
     "test:watch": "vitest",
     "verificar": "npm run lint && npm run typecheck && npm run test",
     "gerar-hash-pin": "tsx scripts/gerar-hash-pin.ts",
-    "gerar-segredo-sessao": "tsx scripts/gerar-segredo-sessao.ts"
+    "gerar-segredo-sessao": "tsx scripts/gerar-segredo-sessao.ts",
+    "verificar-banco": "tsx --env-file-if-exists=.env.local scripts/verificar-banco.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
     "next": "16.3.6",
     "react": "19.2.8",
@@ -26,6 +28,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.4",
     "@types/react": "^19",

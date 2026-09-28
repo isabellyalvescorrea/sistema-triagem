@@ -16,6 +16,19 @@ npm run gerar-hash-pin       # copie a linha PIN_HASH=... para o .env.local
 npm run dev                  # http://localhost:3000
 ```
 
+## Banco de dados (Supabase)
+
+1. Crie um projeto no [Supabase](https://supabase.com/dashboard) na região **South America (São Paulo)**.
+2. Aplique as migrations de `supabase/migrations/`, **em ordem**:
+   - **Pelo painel:** em *SQL Editor*, cole e rode `20260928120000_esquema_inicial.sql` e depois `20260928120100_dados_iniciais.sql`.
+   - **Ou pela CLI:** `npx supabase login`, `npx supabase link --project-ref <ref-do-projeto>` e `npx supabase db push`.
+3. Em *Project Settings → API Keys*, copie para o `.env.local`:
+   - a URL do projeto em `SUPABASE_URL`;
+   - a **chave secreta** (`sb_secret_...`) ou a chave legada `service_role` em `SUPABASE_SERVICE_ROLE_KEY`. Nunca use a chave publicável/anon.
+4. Rode `npm run verificar-banco`. Ele confere tabelas, dados iniciais e funções sem imprimir nenhuma chave.
+
+Todas as tabelas têm RLS ativado e nenhuma política: só o servidor, com a chave secreta, acessa os dados.
+
 ## Scripts
 
 | Comando | O que faz |
@@ -28,3 +41,4 @@ npm run dev                  # http://localhost:3000
 | `npm run verificar` | Lint, tipos e testes em sequência |
 | `npm run gerar-hash-pin` | Pede o PIN sem mostrar na tela e imprime a linha `PIN_HASH=...` |
 | `npm run gerar-segredo-sessao` | Imprime um `SESSION_SECRET` aleatório |
+| `npm run verificar-banco` | Confere se o Supabase do `.env.local` está pronto (tabelas, dados iniciais, funções) |

@@ -13,18 +13,16 @@ export type EstadoEntrar =
   | { status: "erro"; mensagem: string; tentativasRestantes?: number }
   | { status: "bloqueado"; bloqueadoAte: number };
 
-export async function entrar(_anterior: EstadoEntrar, dados: FormData): Promise<EstadoEntrar> {
-  const ambiente = lerAmbienteSeguranca();
-  if (!ambiente.configurado) {
-    return { status: "erro", mensagem: "O acesso ainda não foi configurado no servidor." };
-  }
+type ResultadoVerificacao = EstadoEntrar | { status: "liberado" };
 
-  const pin = String(dados.get("pin") ?? "").trim();
-  const destino = destinoSeguro(String(dados.get("de") ?? ""));
-  const agora = new Date();
+const ERRO_INDISPONIVEL: EstadoEntrar = {
+  status: "erro",
+  mensagem: "Não foi possível verificar o acesso agora. Tente de novo em instantes.",
+};
 
-  const ipHash = hashIp(ipDaRequisicao(await headers()), ambiente.sessionSecret);
+async function verificarPin(pin: string, ipHash: string, pinHash: string): Promise<ResultadoVerificacao> {
   const repositorio = repositorioTentativas();
+  const agora = new Date();
   const estado = await repositorio.obter(ipHash);
   const situacao = situacaoAcesso(estado, agora);
 
@@ -37,7 +35,7 @@ export async function entrar(_anterior: EstadoEntrar, dados: FormData): Promise<
     return { status: "erro", mensagem: `O PIN tem de ${PIN_TAMANHO_MIN} a ${PIN_TAMANHO_MAX} números.` };
   }
 
-  if (!(await pinConfere(pin, ambiente.pinHash))) {
+  if (!(await pinConfere(pin, pinHash))) {
     const novoEstado = registrarFalha(estado, agora);
     await repositorio.salvar(ipHash, novoEstado);
 
@@ -54,6 +52,30 @@ export async function entrar(_anterior: EstadoEntrar, dados: FormData): Promise<
   }
 
   await repositorio.limpar(ipHash);
+  return { status: "liberado" };
+}
+
+export async function entrar(_anterior: EstadoEntrar, dados: FormData): Promise<EstadoEntrar> {
+  const ambiente = lerAmbienteSeguranca();
+  if (!ambiente.configurado) {
+    return { status: "erro", mensagem: "O acesso ainda não foi configurado no servidor." };
+  }
+
+  const pin = String(dados.get("pin") ?? "").trim();
+  const destino = destinoSeguro(String(dados.get("de") ?? ""));
+  const ipHash = hashIp(ipDaRequisicao(await headers()), ambiente.sessionSecret);
+
+  let resultado: ResultadoVerificacao;
+  try {
+    resultado = await verificarPin(pin, ipHash, ambiente.pinHash);
+  } catch (erro) {
+    // Sem como consultar o bloqueio, o acesso é negado (falha fechada).
+    console.error("[seguranca] falha ao verificar o PIN:", erro instanceof Error ? erro.message : erro);
+    return ERRO_INDISPONIVEL;
+  }
+
+  if (resultado.status !== "liberado") return resultado;
+
   await abrirSessao();
   redirect(destino);
 }

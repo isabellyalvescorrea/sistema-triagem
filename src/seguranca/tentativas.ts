@@ -61,8 +61,8 @@ export interface RepositorioTentativas {
 }
 
 /**
- * Implementação em memória, usada até a fase 3 (banco). Na Vercel cada instância tem a sua memória,
- * então o bloqueio vale por instância; a fase 3 troca por `tentativas_acesso` no Supabase.
+ * Implementação em memória, usada só em `next dev` sem Supabase configurado.
+ * Em produção vale sempre a tabela `tentativas_acesso` (ver `tentativas-banco.ts`).
  */
 export function criarRepositorioTentativasEmMemoria(): RepositorioTentativas {
   const registros = new Map<string, EstadoTentativas>();

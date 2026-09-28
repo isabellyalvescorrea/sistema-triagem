@@ -76,3 +76,15 @@ export function estaNaJanela(
 
   return minutosDoDia >= inicio && minutosDoDia <= fim;
 }
+
+const formatadorDia = new Intl.DateTimeFormat('en-CA', {
+  timeZone: FUSO_HORARIO,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Data (AAAA-MM-DD) do instante no fuso de São Paulo. É a chave do contador diário de IA. */
+export function diaEmSaoPaulo(instante: Date): string {
+  return formatadorDia.format(instante);
+}
