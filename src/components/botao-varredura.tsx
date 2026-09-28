@@ -139,7 +139,7 @@ export function BotaoVarredura({ inicial }: { inicial: EstadoBotaoJson }) {
         <IconeAtualizar className={ocupado ? "animate-spin motion-reduce:animate-none" : ""} />
         <span className="tabular-nums">{rotulo}</span>
       </button>
-      <p aria-live="polite" className="min-h-5 text-xs text-texto-suave sm:text-right">
+      <p aria-live="polite" className="text-xs text-texto-suave empty:hidden sm:text-right">
         {fase.tipo === "aguardando_inicio" && "Pedido enviado. O GitHub costuma levar até 1 minuto para começar."}
         {fase.tipo === "em_andamento" && "Coletando e analisando. Leva de 1 a 3 minutos."}
         {fase.tipo === "concluida" &&
