@@ -11,6 +11,7 @@ import { obterClienteBanco } from "../src/core/db/cliente";
 import { carregarConfiguracoes } from "../src/core/db/configuracoes";
 import { criarRepositorioVarredura } from "../src/core/db/varredura";
 import { ATRASO_TOLERADO_CRON_MIN, estaNaJanela } from "../src/core/horario";
+import { criarModeloGemini, lerAmbienteIA } from "../src/core/ia/modelo";
 import { registradorConsole } from "../src/core/log";
 import { executarVarredura, resumoForaDaJanela, type OrigemVarredura, type RepositorioVarredura } from "../src/core/pipeline";
 import type { OportunidadeBruta } from "../src/core/tipos";
@@ -25,7 +26,7 @@ function lerArgumentos(argv: string[]) {
   return { origem: origemTexto as OrigemVarredura, simular: argv.includes("--simular") };
 }
 
-/** Lê o banco de verdade (deduplicação real), mas não grava nada: mostra o que seria salvo. */
+/** Lê o banco de verdade (deduplicação real), mas não grava nada nem usa a IA: mostra o que seria salvo. */
 function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
   return {
     iniciarVarredura: async () => "simulacao",
@@ -44,6 +45,11 @@ function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
       }
       return oportunidades.length;
     },
+    listarPendentes: async () => [],
+    salvarAnalises: async () => 0,
+    usoIAHoje: (agora) => real.usoIAHoje(agora),
+    registrarUsoIA: async () => 0,
+    contextoTriagem: (modalidade) => real.contextoTriagem(modalidade),
   };
 }
 
@@ -67,6 +73,11 @@ async function main() {
 
   const repositorio = simular ? repositorioSimulado(repositorioReal) : repositorioReal;
   const http = criarClienteHttp();
+  const ambienteIA = lerAmbienteIA();
+  const modelo = ambienteIA.configurado && !simular ? criarModeloGemini() : undefined;
+  if (!ambienteIA.configurado) {
+    console.warn(`⚠ IA não configurada (${ambienteIA.faltando.join(", ")}): só coleta; a análise fica para depois.`);
+  }
   let falhou = false;
 
   for (const modalidade of modalidades) {
@@ -78,6 +89,7 @@ async function main() {
       repositorio,
       http,
       log: registradorConsole,
+      triagem: modelo ? { modelo, perfil: modalidade.perfil } : undefined,
     });
     falhou ||= resumo.status === "falhou";
   }
