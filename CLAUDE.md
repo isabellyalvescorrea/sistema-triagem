@@ -16,7 +16,7 @@ Sistema pessoal de triagem de oportunidades freelance. Ele varre plataformas nac
 4. **Nenhum segredo no código.** Chaves só em `.env.local` (no `.gitignore` desde o primeiro commit), nos Secrets do GitHub e nas variáveis de ambiente da Vercel. Nunca pedir à usuária que cole chaves no chat.
 5. **Economia de IA é requisito de arquitetura:** deduplicação antes de tudo, análise sempre em lote e contador diário de uso.
 6. **Fuso horário único:** `America/Sao_Paulo` em toda exibição e toda regra de horário.
-7. **Construir por fases (seção 12)**, validando cada fase com a usuária antes de seguir.
+7. **Construir por fases (seção 15)**, validando cada fase com a usuária antes de seguir. Cada fase aprovada vira um PR mesclado no `main`.
 
 ---
 
@@ -93,6 +93,7 @@ export interface OportunidadeBruta {
   orcamentoMax?: number;
   publicadoEm?: Date;
   numPropostas?: number;
+  numInteressados?: number;   // quem demonstrou interesse e ainda pode enviar proposta
   cliente?: {
     pagamentoVerificado?: boolean;
     avaliacao?: number;
@@ -155,7 +156,7 @@ Todas as tabelas com RLS **ativado e sem políticas públicas**. O acesso é fei
 
 1. **Registrar** a varredura em `varreduras`.
 2. **Listar:** chamar `listar()` de cada fonte ativa. A falha de uma fonte não derruba as outras; ela atualiza `fontes_saude` e o pipeline segue.
-3. **Deduplicar:** descartar tudo cujo `(fonte, id_externo)` já exista no banco. **Projeto já visto nunca volta para a IA.**
+3. **Deduplicar:** descartar tudo cujo `(fonte, id_externo)` já exista no banco. **Projeto já visto nunca volta para a IA.** Com várias fontes ativas, detectar também o **mesmo projeto publicado em plataformas diferentes**, por semelhança de título e descrição (texto normalizado, sem acentos e pontuação, comparado por similaridade de trechos). A cópia não vai para a IA: fica vinculada à oportunidade original, e o painel mostra as plataformas onde o projeto aparece.
 4. **Pré-filtrar (sem IA, sem olhar palavras):** descartar apenas por critérios objetivos, ou seja, publicado há mais de `idadeMaxHoras` ou com mais de `maxPropostas` propostas. Nenhuma decisão baseada no conteúdo do texto acontece aqui.
 5. **Detalhar:** abrir a página pública só dos que sobraram, respeitando o intervalo entre requisições.
 6. **Analisar em lote:** agrupar de 20 a 25 projetos por requisição ao Gemini, com o prompt da seção 7 e o JSON schema de `AnaliseIA[]`. Validar a resposta com `zod` e reenviar só os itens inválidos uma vez.
@@ -185,11 +186,11 @@ O prompt é montado em `modalidades/freelancer/perfil.ts`, em português, com es
 | Fator | Peso | Observação |
 |---|---|---|
 | Aderência ao perfil | 35 | quão claramente é um site do tipo que ela faz |
-| Concorrência | 20 | menos propostas = mais pontos |
+| Concorrência | 20 | menos propostas **e menos interessados** = mais pontos. Interessados indicam a concorrência que ainda vai chegar, então pesam junto com as propostas já enviadas |
 | Recência | 15 | quanto mais novo, melhor |
 | Clareza do escopo | 10 | pedido bem descrito fecha mais fácil |
-| Sinais do cliente | 10 | pagamento verificado, histórico de contratações e avaliação |
-| Orçamento | 10 | referência de R$ 250 para uma landing page. Abaixo disso, reduz pontos e gera o alerta "orçamento abaixo da referência", mas **nunca descarta**. "A combinar" é neutro |
+| Sinais do cliente | 10 | pagamento verificado, histórico de contratações e avaliação. No 99Freelas só a **nota do cliente e o nº de avaliações** são públicos; usar esses dois |
+| Orçamento | 10 | referência de R$ 250 para uma landing page. Abaixo disso, reduz pontos e gera o alerta "orçamento abaixo da referência", mas **nunca descarta**. "A combinar" e **"Aberto"** são neutros: não reduzem pontos nem geram alerta |
 
 **Portfólio:** a IA recebe a lista da seção 8 e preenche `casePortfolio` com o case mais próximo, quando houver. Isso é **apenas uma sugestão** para a proposta. Ter ou não ter case parecido **não altera a nota nem o veredito**.
 
@@ -326,8 +327,9 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 8. **PWA + Web Push:** manifest, service worker, inscrição, notificação de teste e guia Samsung.
 9. **GitHub Actions:** workflow, secrets, cron e botão manual ponta a ponta.
 10. **Adapter Workana:** mesma investigação da fase 4 antes de codar.
-11. **Saúde e aprendizado:** alertas de fonte, consumo do Actions, aba Descartadas e feedback no prompt.
-12. **Futuro (não fazer agora):** Freelancer.com via API oficial, GetNinjas (avaliar o custo de créditos), modalidades CLT e estágio.
+11. **Investigação de novas fontes (GetNinjas, Trampos.co e BRFreelas):** para cada uma, o mesmo relatório da fase 4 (HTML no servidor ou JS, proteção anti-robô, `robots.txt`, campos disponíveis, categorias e volume). No GetNinjas, avaliar também o custo de créditos para responder pedidos. **Só implementar as viáveis**, com aprovação da usuária. Esta fase inclui a **deduplicação entre plataformas** (seção 6, etapa 3), necessária quando houver mais de uma fonte ativa.
+12. **Saúde e aprendizado:** alertas de fonte, consumo do Actions, aba Descartadas e feedback no prompt.
+13. **Futuro (não fazer agora):** Freelancer.com via API oficial, modalidades CLT e estágio.
 
 ---
 
@@ -353,6 +355,7 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 - **Banco:** migrations em `supabase/migrations/` (padrão de nome do Supabase CLI), aplicadas em ordem. O esquema é testado num Postgres real (PGlite) em `src/core/db/esquema.test.ts`: RLS em todas as tabelas, zero políticas, nenhum privilégio para `anon`/`authenticated`, restrições, funções e dados iniciais. Os valores de `configuracoes` na migration de dados iniciais precisam bater com `CONFIGURACOES_PADRAO`, e um teste confere isso.
 - **Detalhes do esquema:** `portfolio.complexidade` usa `simples | media | media_alta | alta` e `portfolio.destaques` é `text[]`. `varreduras.status` usa `em_andamento | concluida | falhou | fora_da_janela`. Uma oportunidade fora de `pendente_analise` precisa ter veredito, nota e `analisado_em`.
 - **Funções SQL:** `incrementar_uso_ia(dia, quantidade)` (contador atômico, com o dia em São Paulo) e `aplicar_retencao()` (60 dias, exceto `proposta_enviada`, e também limpa tentativas e contadores antigos). Só a `service_role` pode executá-las.
+- **99Freelas (fase 4):** relatório em `docs/investigacao-99freelas.md`. Categorias varridas: `web-mobile-e-software`, `design-e-criacao` e `vendas-e-marketing` (as subcategorias "Outra" de cada uma entram junto). Os sinais do cliente são só a nota e o nº de avaliações da listagem, sem abrir o perfil. O orçamento "Aberto" é neutro, e o "Valor Mínimo" do detalhe é o lance mínimo da plataforma, não orçamento.
 - **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 
 @AGENTS.md

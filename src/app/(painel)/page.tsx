@@ -20,7 +20,8 @@ const fases: { numero: number; titulo: string; estado: EstadoFase }[] = [
   { numero: 8, titulo: "PWA e notificações", estado: "pendente" },
   { numero: 9, titulo: "Varredura agendada", estado: "pendente" },
   { numero: 10, titulo: "Adapter Workana", estado: "pendente" },
-  { numero: 11, titulo: "Saúde e aprendizado", estado: "pendente" },
+  { numero: 11, titulo: "Novas fontes (GetNinjas, Trampos.co, BRFreelas)", estado: "pendente" },
+  { numero: 12, titulo: "Saúde e aprendizado", estado: "pendente" },
 ];
 
 const rotuloEstado: Record<EstadoFase, string> = {

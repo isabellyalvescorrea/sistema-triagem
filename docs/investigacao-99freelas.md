@@ -72,5 +72,12 @@ As amostras de HTML estão em `src/modalidades/freelancer/fontes/__fixtures__/99
 2. Remover duplicatas entre categorias pelo `data-id`.
 3. O pré-filtro (idade e nº de propostas) usa só os dados da listagem, sem requisição extra.
 4. `detalhar()`: abrir o detalhe só dos aprovados no pré-filtro, para pegar orçamento e descrição oficial, com 2 a 5 segundos entre requisições.
-5. Parser de orçamento: "Aberto" e "A combinar" são neutros; faixas "R$ X - R$ Y" e "Até R$ Y" viram min/max em reais. Nesta investigação só apareceu "Aberto". Os outros formatos serão tratados de forma tolerante e registrados no log quando surgirem.
+5. Parser de orçamento: "Aberto" e "A combinar" são neutros (não reduzem a nota nem geram alerta); faixas "R$ X - R$ Y" e "Até R$ Y" viram min/max em reais. Nesta investigação só apareceu "Aberto". Os outros formatos serão tratados de forma tolerante e registrados no log quando surgirem.
 6. Todos os seletores ficam no topo de `fontes/99freelas.ts`.
+
+## Decisões da usuária (aprovação da fase 4)
+
+- Categorias: as três recomendadas (Web, Mobile & Software; Design & Criação; Vendas & Marketing).
+- Sinais do cliente: nota e nº de avaliações da listagem.
+- Concorrência: nº de interessados entra junto com o nº de propostas.
+- Orçamento "Aberto": neutro na nota, sem alerta.
