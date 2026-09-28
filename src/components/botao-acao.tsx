@@ -20,7 +20,7 @@ export function BotaoAcao({
   const [resultado, setResultado] = useState<Resultado | null>(null);
 
   const estilos = {
-    secundario: "border-borda bg-superficie text-texto hover:bg-superficie-sutil",
+    secundario: "border-borda-controle bg-superficie text-texto hover:bg-superficie-sutil",
     perigo: "border-nota-baixa/40 bg-superficie text-nota-baixa hover:bg-nota-baixa-fundo",
   } as const;
 

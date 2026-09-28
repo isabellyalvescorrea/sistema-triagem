@@ -119,7 +119,7 @@ export function FormularioPin({ destino }: { destino: string }) {
             aria-invalid={temErro || undefined}
             aria-describedby={`${idAjuda}${temErro || bloqueioInformado ? ` ${idMensagem}` : ""}`}
             placeholder="••••••"
-            className="h-14 w-full rounded-xl border border-borda bg-superficie pl-4 pr-14 font-mono text-xl tracking-[0.35em] text-texto shadow-sm transition-[border-color,box-shadow] duration-150 placeholder:tracking-[0.35em] placeholder:text-texto-suave/60 hover:border-texto-suave/50 focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-nota-baixa aria-invalid:focus:ring-nota-baixa/20"
+            className="h-14 w-full rounded-xl border border-borda-controle bg-superficie pl-4 pr-14 font-mono text-xl tracking-[0.35em] text-texto shadow-sm transition-[border-color,box-shadow] duration-150 placeholder:tracking-[0.35em] placeholder:text-texto-suave hover:border-texto-suave focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-nota-baixa aria-invalid:focus:ring-nota-baixa/20"
           />
           <button
             type="button"

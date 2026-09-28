@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { configuracoesSchema, DIAS_SEMANA } from "@/core/config";
@@ -10,6 +11,7 @@ import { atualizarStatus, definirFonteAtiva, registrarFeedback, removerFeedback 
 import { casePortfolioSchema, listarPortfolio, salvarCasePortfolio } from "@/core/db/portfolio";
 import { ROTA_ENTRAR } from "@/seguranca/rotas";
 import { encerrarSessao, exigirSessao } from "@/seguranca/servidor";
+import { COOKIE_TEMA, VALIDADE_COOKIE_TEMA_SEGUNDOS, type Tema } from "@/tema";
 
 /**
  * Server Functions do painel. Cada uma confere a sessão de novo (o proxy não basta, ver
@@ -167,4 +169,26 @@ export async function alternarCase(slug: string, ativo: boolean): Promise<Result
   await salvarCasePortfolio(db, { ...caso, ativo });
   atualizarTelas();
   return { ok: true, mensagem: ativo ? "Case reativado: volta a ser sugerido." : "Case desativado: não será mais sugerido." };
+}
+
+// ---------------------------------------------------------------------------
+// Aparência
+// ---------------------------------------------------------------------------
+
+/** Salva o tema neste aparelho (cookie de 1 ano). O escuro é o padrão; o claro é opção manual. */
+export async function definirTema(tema: Tema): Promise<ResultadoAcao> {
+  await exigirSessao();
+  const escolha = z.enum(["escuro", "claro"]).safeParse(tema);
+  if (!escolha.success) return { ok: false, mensagem: "Tema inválido." };
+
+  const armazenamento = await cookies();
+  armazenamento.set(COOKIE_TEMA, escolha.data, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    maxAge: VALIDADE_COOKIE_TEMA_SEGUNDOS,
+  });
+  atualizarTelas();
+  return { ok: true, mensagem: escolha.data === "claro" ? "Tema claro ativado neste aparelho." : "Tema escuro ativado." };
 }

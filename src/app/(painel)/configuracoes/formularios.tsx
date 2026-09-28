@@ -16,7 +16,7 @@ const NOMES_DIAS: Record<(typeof DIAS_SEMANA)[number], string> = {
 };
 
 const classeCampo =
-  "h-11 w-full rounded-xl border border-borda bg-superficie px-3.5 text-sm text-texto transition-[border-color,box-shadow] hover:border-texto-suave/50 focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20 aria-invalid:border-nota-baixa";
+  "h-11 w-full rounded-xl border border-borda-controle bg-superficie px-3.5 text-sm text-texto transition-[border-color,box-shadow] hover:border-texto-suave focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20 aria-invalid:border-nota-baixa";
 
 function Campo({
   nome,
@@ -102,7 +102,7 @@ export function FormularioAjustes({ config }: { config: Configuracoes }) {
                 defaultChecked={config.diasVarredura.includes(dia)}
                 className="peer absolute inset-0 cursor-pointer opacity-0"
               />
-              <span className="inline-flex h-11 min-w-14 items-center justify-center rounded-full border border-borda px-3 text-sm font-medium text-texto-suave transition-colors peer-checked:border-destaque peer-checked:bg-destaque peer-checked:text-destaque-contraste peer-focus-visible:ring-4 peer-focus-visible:ring-destaque/30">
+              <span className="inline-flex h-11 min-w-14 items-center justify-center rounded-full border border-borda-controle px-3 text-sm font-medium text-texto-suave transition-colors peer-checked:border-destaque peer-checked:bg-destaque peer-checked:text-destaque-contraste peer-focus-visible:ring-4 peer-focus-visible:ring-destaque/30">
                 {NOMES_DIAS[dia]}
               </span>
             </label>

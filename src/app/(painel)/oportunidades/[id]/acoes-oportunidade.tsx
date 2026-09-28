@@ -52,7 +52,7 @@ export function AcoesStatus({ id, statusAtual }: { id: string; statusAtual: stri
               className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-center text-sm font-medium leading-tight transition-colors disabled:opacity-60 ${
                 marcado
                   ? "border-destaque bg-destaque-sutil text-destaque"
-                  : "border-borda bg-superficie text-texto-suave hover:border-texto-suave/40 hover:text-texto"
+                  : "border-borda-controle bg-superficie text-texto-suave hover:border-texto-suave hover:text-texto"
               }`}
             >
               {marcado && <IconeCheck tamanho="size-4" />}
@@ -95,7 +95,7 @@ export function AcoesFeedback({ id, atual, somenteServia = false }: { id: string
             ? tipo === "servia"
               ? "border-nota-alta bg-nota-alta-fundo text-nota-alta"
               : "border-nota-baixa bg-nota-baixa-fundo text-nota-baixa"
-            : "border-borda bg-superficie text-texto-suave hover:border-texto-suave/40 hover:text-texto"
+            : "border-borda-controle bg-superficie text-texto-suave hover:border-texto-suave hover:text-texto"
         }`}
       >
         <Icone tamanho="size-4" />

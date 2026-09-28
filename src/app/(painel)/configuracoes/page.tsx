@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { BotaoAcao } from "@/components/botao-acao";
 import { Etiqueta } from "@/components/cartao-oportunidade";
 import { Aviso, CabecalhoPagina, Secao } from "@/components/estrutura";
@@ -7,7 +8,9 @@ import { carregarConfiguracoes } from "@/core/db/configuracoes";
 import { listarPortfolio } from "@/core/db/portfolio";
 import { bancoDoPainel } from "@/servidor/banco";
 import { alternarCase } from "../acoes";
+import { COOKIE_TEMA, lerTema } from "@/tema";
 import { FormularioAjustes, FormularioCase } from "./formularios";
+import { SeletorTema } from "./seletor-tema";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -20,11 +23,20 @@ export default async function PaginaConfiguracoes() {
   const banco = bancoDoPainel();
   if (!banco.ok) return <Aviso tipo="atencao">O banco não está configurado: defina {banco.faltando.join(" e ")}.</Aviso>;
 
-  const [config, portfolio] = await Promise.all([carregarConfiguracoes(banco.db), listarPortfolio(banco.db)]);
+  const [config, portfolio, armazenamento] = await Promise.all([
+    carregarConfiguracoes(banco.db),
+    listarPortfolio(banco.db),
+    cookies(),
+  ]);
+  const tema = lerTema(armazenamento.get(COOKIE_TEMA)?.value);
 
   return (
     <div className="space-y-6">
-      <CabecalhoPagina titulo="Configurações" descricao="Regras da varredura e da triagem, portfólio e notificações." />
+      <CabecalhoPagina titulo="Configurações" descricao="Aparência, regras da varredura e da triagem, portfólio e notificações." />
+
+      <Secao id="aparencia" titulo="Aparência" descricao="Fica salvo neste aparelho.">
+        <SeletorTema atual={tema} />
+      </Secao>
 
       <Secao id="regras" titulo="Varredura e triagem" descricao="Valem a partir da próxima varredura.">
         <FormularioAjustes config={config} />

@@ -88,7 +88,7 @@ export function Paginacao({
 }) {
   if (totalPaginas <= 1) return null;
   const classe =
-    "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 text-sm font-medium transition-colors hover:bg-superficie-sutil";
+    "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border border-borda-controle bg-superficie px-4 text-sm font-medium transition-colors hover:bg-superficie-sutil";
   const desabilitado = "pointer-events-none opacity-40";
   return (
     <nav aria-label="Paginação" className="flex items-center justify-between gap-3">

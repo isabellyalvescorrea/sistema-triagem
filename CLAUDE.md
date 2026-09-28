@@ -378,3 +378,4 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 - **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 
 @AGENTS.md
+- **Tema (fase 7):** o **escuro é o padrão**, sem depender do tema do aparelho (sem `prefers-color-scheme`). O claro é opção manual em Configurações → Aparência, salva no cookie `radar-tema` (1 ano, por aparelho). O servidor lê o cookie e já envia `<html data-theme>` e o `theme-color` certos, sem piscar. Tokens em `src/app/globals.css` (`:root` = escuro, `:root[data-theme="light"]` = claro). As bordas de campos e opções usam `borda-controle` (3:1). `src/tema.test.ts` confere o contraste WCAG AA de todos os pares de tokens nos dois temas. `COR_FUNDO_TEMA` em `src/tema.ts` é a fonte do `theme_color`/`background_color` do manifest.

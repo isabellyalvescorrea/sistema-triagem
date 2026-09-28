@@ -71,7 +71,7 @@ export function GeradorProposta({ oportunidadeId, ultimoRascunho }: { oportunida
             value={rascunho.texto}
             onChange={(evento) => setRascunho({ ...rascunho, texto: evento.target.value })}
             rows={10}
-            className="block w-full resize-y rounded-xl border border-borda bg-superficie-sutil p-3.5 text-sm leading-relaxed text-texto transition-[border-color,box-shadow] focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20"
+            className="block w-full resize-y rounded-xl border border-borda-controle bg-superficie-sutil p-3.5 text-sm leading-relaxed text-texto transition-[border-color,box-shadow] focus:border-destaque focus:outline-none focus:ring-4 focus:ring-destaque/20"
           />
           <p className="mt-1.5 text-xs text-texto-suave">
             {palavras} palavras · edite à vontade antes de copiar{rascunho.modelo ? ` · gerado por ${rascunho.modelo}` : ""}
@@ -87,7 +87,7 @@ export function GeradorProposta({ oportunidadeId, ultimoRascunho }: { oportunida
           aria-busy={gerando}
           className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-[background-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-60 ${
             rascunho
-              ? "border border-borda bg-superficie text-texto hover:bg-superficie-sutil"
+              ? "border border-borda-controle bg-superficie text-texto hover:bg-superficie-sutil"
               : "bg-destaque text-destaque-contraste shadow-cartao hover:bg-destaque-hover hover:shadow-cartao-elevado"
           }`}
         >

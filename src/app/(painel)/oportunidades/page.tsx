@@ -69,7 +69,7 @@ function GrupoFiltro<T extends string | null>({
                 className={`inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
                   selecionado
                     ? "border-destaque bg-destaque text-destaque-contraste"
-                    : "border-borda bg-superficie text-texto-suave hover:border-texto-suave/40 hover:text-texto"
+                    : "border-borda-controle bg-superficie text-texto-suave hover:border-texto-suave hover:text-texto"
                 }`}
               >
                 {opcao.texto}
