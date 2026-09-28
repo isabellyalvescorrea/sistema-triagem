@@ -28,9 +28,11 @@ export interface OportunidadeBruta {
   orcamentoMax?: number;
   publicadoEm?: Date;
   numPropostas?: number;
+  numInteressados?: number;   // quem demonstrou interesse e ainda pode enviar proposta
   cliente?: {
     pagamentoVerificado?: boolean;
-    avaliacao?: number;
+    avaliacao?: number;         // nota de 0 a 5
+    numAvaliacoes?: number;     // quantas avaliações a nota resume
     projetosPublicados?: number;
     contratacoes?: number;
   };

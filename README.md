@@ -20,7 +20,7 @@ npm run dev                  # http://localhost:3000
 
 1. Crie um projeto no [Supabase](https://supabase.com/dashboard) na região **South America (São Paulo)**.
 2. Aplique as migrations de `supabase/migrations/`, **em ordem**:
-   - **Pelo painel:** em *SQL Editor*, cole e rode `20260928120000_esquema_inicial.sql` e depois `20260928120100_dados_iniciais.sql`.
+   - **Pelo painel:** em *SQL Editor*, cole e rode cada arquivo, do mais antigo para o mais novo (o nome começa com a data).
    - **Ou pela CLI:** `npx supabase login`, `npx supabase link --project-ref <ref-do-projeto>` e `npx supabase db push`.
 3. Em *Project Settings → API Keys*, copie para o `.env.local`:
    - a URL do projeto em `SUPABASE_URL`;
@@ -41,4 +41,6 @@ Todas as tabelas têm RLS ativado e nenhuma política: só o servidor, com a cha
 | `npm run verificar` | Lint, tipos e testes em sequência |
 | `npm run gerar-hash-pin` | Pede o PIN sem mostrar na tela e imprime a linha `PIN_HASH=...` |
 | `npm run gerar-segredo-sessao` | Imprime um `SESSION_SECRET` aleatório |
+| `npm run varredura -- --origem=manual` | Roda uma varredura agora (coleta, deduplica, pré-filtra, detalha e salva como pendente de análise) |
+| `npm run varredura -- --origem=manual --simular` | Coleta de verdade, mas não grava nada no banco: mostra o que seria salvo |
 | `npm run verificar-banco` | Confere se o Supabase do `.env.local` está pronto (tabelas, dados iniciais, funções) |

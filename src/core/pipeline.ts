@@ -1,0 +1,254 @@
+import type { Configuracoes } from './config';
+import type { ContextoFonte, FabricaFonte } from './coleta/fonte';
+import type { ClienteHttp } from './coleta/http';
+import type { Registrador } from './log';
+import { prefiltrar } from './prefiltro';
+import type { ModalidadeId, OportunidadeBruta } from './tipos';
+
+/**
+ * Pipeline de varredura (CLAUDE.md, seção 6).
+ * Fase 5: registrar → listar → deduplicar → pré-filtrar → detalhar → salvar como `pendente_analise`.
+ * A análise com IA (etapas 6 a 9) entra na fase 6; os pendentes entram primeiro no próximo lote.
+ */
+
+export type OrigemVarredura = 'agendada' | 'manual';
+
+/** Teto de páginas de detalhe abertas por varredura; o que sobrar volta na próxima (ainda não está no banco). */
+export const MAX_DETALHES_POR_VARREDURA = 40;
+
+export interface ResumoVarredura {
+  status: 'concluida' | 'falhou' | 'fora_da_janela';
+  coletadas: number;
+  novas: number;
+  analisadas: number;
+  notificadas: number;
+  requisicoesIa: number;
+  erro: string | null;
+  duracaoSeg: number;
+}
+
+export type ResultadoSaudeFonte = { sucesso: true } | { sucesso: false; erro: string };
+
+/** O que o pipeline precisa do banco. A implementação real fica em core/db/varredura.ts. */
+export interface RepositorioVarredura {
+  iniciarVarredura(origem: OrigemVarredura, inicio: Date): Promise<string>;
+  finalizarVarredura(id: string, resumo: ResumoVarredura, fim: Date): Promise<void>;
+  fontesInativas(): Promise<Set<string>>;
+  /** Devolve o nº de falhas consecutivas depois de registrar o resultado. */
+  registrarSaudeFonte(fonte: string, resultado: ResultadoSaudeFonte, quando: Date): Promise<number>;
+  idsExistentes(fonte: string, idsExternos: string[]): Promise<Set<string>>;
+  salvarPendentes(modalidade: ModalidadeId, oportunidades: OportunidadeBruta[]): Promise<number>;
+}
+
+export interface EntradaVarredura {
+  origem: OrigemVarredura;
+  modalidade: ModalidadeId;
+  fontes: FabricaFonte[];
+  config: Configuracoes;
+  repositorio: RepositorioVarredura;
+  http: ClienteHttp;
+  log: Registrador;
+  agora?: () => Date;
+}
+
+export interface MetricasFonte {
+  fonte: string;
+  listadas: number;
+  jaVistas: number;
+  descartadasNoPrefiltro: number;
+  detalhadas: number;
+  falhasDetalhe: number;
+  adiadas: number;
+  salvas: number;
+  erro?: string;
+}
+
+/** Resumo de uma execução agendada que caiu fora da janela e não coletou nada. */
+export function resumoForaDaJanela(): ResumoVarredura {
+  return {
+    status: 'fora_da_janela',
+    coletadas: 0,
+    novas: 0,
+    analisadas: 0,
+    notificadas: 0,
+    requisicoesIa: 0,
+    erro: null,
+    duracaoSeg: 0,
+  };
+}
+
+export interface ResultadoVarredura {
+  idVarredura: string;
+  resumo: ResumoVarredura;
+  porFonte: MetricasFonte[];
+}
+
+function mensagemDe(erro: unknown): string {
+  return erro instanceof Error ? erro.message : String(erro);
+}
+
+/** Remove repetidos dentro da própria listagem (mesmo id listado em duas categorias, por exemplo). */
+export function removerRepetidos(oportunidades: OportunidadeBruta[]): OportunidadeBruta[] {
+  const vistos = new Set<string>();
+  return oportunidades.filter((oportunidade) => {
+    const chave = `${oportunidade.fonte}:${oportunidade.idExterno}`;
+    if (vistos.has(chave)) return false;
+    vistos.add(chave);
+    return true;
+  });
+}
+
+/** Mais recentes primeiro; sem data vai para o fim. */
+function porRecencia(a: OportunidadeBruta, b: OportunidadeBruta): number {
+  return (b.publicadoEm?.getTime() ?? 0) - (a.publicadoEm?.getTime() ?? 0);
+}
+
+async function processarFonte(
+  fabrica: FabricaFonte,
+  entrada: EntradaVarredura,
+  contexto: ContextoFonte,
+  detalhesDisponiveis: { restantes: number },
+): Promise<MetricasFonte> {
+  const { repositorio, config, log, modalidade } = entrada;
+  const metricas: MetricasFonte = {
+    fonte: fabrica.id,
+    listadas: 0,
+    jaVistas: 0,
+    descartadasNoPrefiltro: 0,
+    detalhadas: 0,
+    falhasDetalhe: 0,
+    adiadas: 0,
+    salvas: 0,
+  };
+  const fonte = fabrica.criar(contexto);
+
+  // 2. Listar
+  const listadas = removerRepetidos(await fonte.listar());
+  metricas.listadas = listadas.length;
+
+  // 3. Deduplicar contra o banco: projeto já visto nunca volta para a IA.
+  const existentes = await repositorio.idsExistentes(
+    fabrica.id,
+    listadas.map((oportunidade) => oportunidade.idExterno),
+  );
+  const novas = listadas.filter((oportunidade) => !existentes.has(oportunidade.idExterno));
+  metricas.jaVistas = listadas.length - novas.length;
+
+  // 4. Pré-filtrar por critérios objetivos
+  const { aprovadas, descartadas } = prefiltrar(novas, config, contexto.agora());
+  metricas.descartadasNoPrefiltro = descartadas.length;
+
+  // 5. Detalhar só as aprovadas, respeitando o teto por varredura
+  const ordenadas = [...aprovadas].sort(porRecencia);
+  const aDetalhar = ordenadas.slice(0, Math.max(0, detalhesDisponiveis.restantes));
+  metricas.adiadas = ordenadas.length - aDetalhar.length;
+  detalhesDisponiveis.restantes -= aDetalhar.length;
+
+  const completas: OportunidadeBruta[] = [];
+  for (const parcial of aDetalhar) {
+    try {
+      completas.push(await fonte.detalhar(parcial));
+      metricas.detalhadas += 1;
+    } catch (erro) {
+      // Sem o detalhe, a oportunidade segue com os dados da listagem (que já trazem a descrição).
+      metricas.falhasDetalhe += 1;
+      log.aviso(mensagemDe(erro));
+      completas.push(parcial);
+    }
+  }
+
+  if (aDetalhar.length > 0 && metricas.falhasDetalhe === aDetalhar.length) {
+    throw new Error(`[${fabrica.id}] todas as ${aDetalhar.length} páginas de detalhe falharam`);
+  }
+
+  // Salvar como pendente de análise (a IA entra na fase 6)
+  metricas.salvas = await repositorio.salvarPendentes(modalidade, completas);
+  return metricas;
+}
+
+export async function executarVarredura(entrada: EntradaVarredura): Promise<ResultadoVarredura> {
+  const { repositorio, log, origem } = entrada;
+  const agora = entrada.agora ?? (() => new Date());
+  const inicio = agora();
+
+  // 1. Registrar
+  const idVarredura = await repositorio.iniciarVarredura(origem, inicio);
+  log.info(`Varredura ${idVarredura} (${origem}) iniciada.`);
+
+  const porFonte: MetricasFonte[] = [];
+  const detalhesDisponiveis = { restantes: MAX_DETALHES_POR_VARREDURA };
+  let erroGeral: string | null = null;
+
+  try {
+    const inativas = await repositorio.fontesInativas();
+    const contexto: ContextoFonte = {
+      http: entrada.http,
+      idadeMaxHoras: entrada.config.idadeMaxHoras,
+      agora,
+      log,
+    };
+
+    for (const fabrica of entrada.fontes) {
+      if (inativas.has(fabrica.id)) {
+        log.info(`[${fabrica.id}] desativada no painel; pulando.`);
+        continue;
+      }
+
+      // A falha de uma fonte não derruba as outras (seção 6, etapa 2).
+      try {
+        const metricas = await processarFonte(fabrica, entrada, contexto, detalhesDisponiveis);
+        porFonte.push(metricas);
+        await repositorio.registrarSaudeFonte(fabrica.id, { sucesso: true }, agora());
+        log.info(
+          `[${fabrica.id}] ${metricas.listadas} listadas, ${metricas.jaVistas} já vistas, ` +
+            `${metricas.descartadasNoPrefiltro} fora do pré-filtro, ${metricas.detalhadas} detalhadas` +
+            `${metricas.falhasDetalhe ? ` (${metricas.falhasDetalhe} sem detalhe)` : ''}, ` +
+            `${metricas.salvas} salvas${metricas.adiadas ? `, ${metricas.adiadas} adiadas` : ''}.`,
+        );
+      } catch (erro) {
+        const mensagem = mensagemDe(erro);
+        porFonte.push({
+          fonte: fabrica.id,
+          listadas: 0,
+          jaVistas: 0,
+          descartadasNoPrefiltro: 0,
+          detalhadas: 0,
+          falhasDetalhe: 0,
+          adiadas: 0,
+          salvas: 0,
+          erro: mensagem,
+        });
+        log.erro(`[${fabrica.id}] falhou: ${mensagem}`);
+        try {
+          const falhas = await repositorio.registrarSaudeFonte(fabrica.id, { sucesso: false, erro: mensagem }, agora());
+          if (falhas >= 3) log.aviso(`[${fabrica.id}] ${falhas} falhas consecutivas.`);
+        } catch (erroSaude) {
+          log.erro(`[${fabrica.id}] não foi possível registrar a saúde da fonte: ${mensagemDe(erroSaude)}`);
+        }
+      }
+    }
+  } catch (erro) {
+    erroGeral = mensagemDe(erro);
+    log.erro(`Varredura interrompida: ${erroGeral}`);
+  }
+
+  const fontesComErro = porFonte.filter((metricas) => metricas.erro);
+  const todasFalharam = porFonte.length > 0 && fontesComErro.length === porFonte.length;
+  const fim = agora();
+  const resumo: ResumoVarredura = {
+    status: erroGeral || todasFalharam ? 'falhou' : 'concluida',
+    coletadas: porFonte.reduce((total, metricas) => total + metricas.listadas, 0),
+    novas: porFonte.reduce((total, metricas) => total + metricas.salvas, 0),
+    analisadas: 0,
+    notificadas: 0,
+    requisicoesIa: 0,
+    erro: erroGeral ?? (fontesComErro.map((metricas) => `${metricas.fonte}: ${metricas.erro}`).join(' | ') || null),
+    duracaoSeg: Math.max(0, Math.ceil((fim.getTime() - inicio.getTime()) / 1000)),
+  };
+
+  // 10. Fechar
+  await repositorio.finalizarVarredura(idVarredura, resumo, fim);
+  log.info(`Varredura ${idVarredura} ${resumo.status}: ${resumo.coletadas} coletadas, ${resumo.novas} novas, ${resumo.duracaoSeg}s.`);
+
+  return { idVarredura, resumo, porFonte };
+}
