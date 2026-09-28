@@ -11,7 +11,10 @@ import {
   type ResultadoSaudeFonte,
   type ResumoVarredura,
 } from './pipeline';
-import type { OportunidadeBruta } from './tipos';
+import type { ModeloIA, PedidoJson } from './ia/modelo';
+import { ErroCotaIA } from './ia/modelo';
+import type { AnaliseIA, OportunidadeBruta } from './tipos';
+import { perfilFreelancer } from '@/modalidades/freelancer/perfil';
 
 const AGORA = new Date('2026-09-28T21:00:00Z');
 const horasAtras = (horas: number) => new Date(AGORA.getTime() - horas * 3_600_000);
@@ -33,7 +36,10 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     saude: new Map<string, { falhas: number; ultimo: ResultadoSaudeFonte }>(),
     salvas: [] as OportunidadeBruta[],
     consultasDedup: [] as { fonte: string; ids: string[] }[],
+    analises: new Map<string, AnaliseIA>(),
+    usoIA: 0,
   };
+  const idDe = (o: OportunidadeBruta) => `${o.fonte}:${o.idExterno}`;
   const repositorio: RepositorioVarredura = {
     async iniciarVarredura(origem) {
       const id = `v${estado.varreduras.length + 1}`;
@@ -58,6 +64,26 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     async salvarPendentes(_modalidade, oportunidades) {
       estado.salvas.push(...oportunidades);
       return oportunidades.length;
+    },
+    async listarPendentes(_modalidade, limite) {
+      return estado.salvas
+        .filter((o) => !estado.analises.has(idDe(o)))
+        .slice(0, limite)
+        .map((oportunidade) => ({ id: idDe(oportunidade), oportunidade }));
+    },
+    async salvarAnalises(analises) {
+      for (const { id, analise } of analises) estado.analises.set(id, analise);
+      return analises.length;
+    },
+    async usoIAHoje() {
+      return estado.usoIA;
+    },
+    async registrarUsoIA(quantidade) {
+      estado.usoIA += quantidade;
+      return estado.usoIA;
+    },
+    async contextoTriagem() {
+      return { portfolio: [], feedbacks: [] };
     },
   };
   return { repositorio, estado };
@@ -97,16 +123,55 @@ const httpNulo: ClienteHttp = {
   },
 };
 
-function executar(fontes: FabricaFonte[], repositorio: RepositorioVarredura) {
+function executar(fontes: FabricaFonte[], repositorio: RepositorioVarredura, modelo?: ModeloIA, limiteDiarioIA = 200) {
   return executarVarredura({
     origem: 'manual',
     modalidade: 'freelancer',
     fontes,
-    config: CONFIGURACOES_PADRAO,
+    config: { ...CONFIGURACOES_PADRAO, limiteDiarioIA },
     repositorio,
     http: httpNulo,
     log: registradorSilencioso,
     agora: () => AGORA,
+    triagem: modelo ? { modelo, perfil: perfilFreelancer } : undefined,
+  });
+}
+
+/** Modelo falso: responde "encaixa" com nota 80 para cada projeto do lote. */
+function modeloFalso(comportamento: (pedido: PedidoJson, chamada: number) => string | Error = responderTudo) {
+  const pedidos: PedidoJson[] = [];
+  const modelo: ModeloIA = {
+    nome: 'modelo-falso',
+    async gerarJson(pedido) {
+      pedidos.push(pedido);
+      const resposta = comportamento(pedido, pedidos.length);
+      if (resposta instanceof Error) throw resposta;
+      return { texto: resposta, modelo: 'modelo-falso' };
+    },
+    async gerarTexto() {
+      return { texto: '', modelo: 'modelo-falso' };
+    },
+  };
+  return { modelo, pedidos };
+}
+
+function idsDoPedido(pedido: PedidoJson): string[] {
+  const json = pedido.usuario.slice(pedido.usuario.indexOf('['));
+  return (JSON.parse(json) as { id: string }[]).map((projeto) => projeto.id);
+}
+
+function responderTudo(pedido: PedidoJson): string {
+  return JSON.stringify({
+    analises: idsDoPedido(pedido).map((id) => ({
+      idExterno: id,
+      veredito: 'encaixa',
+      nota: 80,
+      motivo: 'Landing page de divulgação.',
+      escopoResumido: 'Página de vendas para curso online',
+      complexidade: 'simples',
+      casePortfolio: null,
+      alertas: [],
+    })),
   });
 }
 
@@ -241,5 +306,80 @@ describe('removerRepetidos', () => {
       'a:1:Projeto 1',
       'b:1:Projeto 1',
     ]);
+  });
+});
+
+describe('pipeline com triagem por IA', () => {
+  const listagem = (n: number) =>
+    Array.from({ length: n }, (_, i) => projeto('a', String(i), { publicadoEm: new Date(AGORA.getTime() - i * 60_000) }));
+
+  it('analisa os pendentes em lotes e salva as análises', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { modelo, pedidos } = modeloFalso();
+    const { resumo } = await executar([fonteFalsa('a', listagem(25)).fabrica], repositorio, modelo);
+
+    expect(pedidos.map((pedido) => idsDoPedido(pedido).length)).toEqual([20, 5]); // tamanhoLote = 20
+    expect(estado.analises.size).toBe(25);
+    expect(estado.usoIA).toBe(2);
+    expect(resumo).toMatchObject({ novas: 25, analisadas: 25, requisicoesIa: 2, status: 'concluida' });
+  });
+
+  it('o prompt de sistema traz o critério do perfil e o schema vai junto', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { modelo, pedidos } = modeloFalso();
+    await executar([fonteFalsa('a', listagem(1)).fabrica], repositorio, modelo);
+    expect(pedidos[0].sistema).toContain('Julgue pelo SIGNIFICADO DO PEDIDO');
+    expect(pedidos[0].schemaJson).toMatchObject({ required: ['analises'] });
+  });
+
+  it('sem IA configurada, só coleta: tudo fica pendente', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { resumo } = await executar([fonteFalsa('a', listagem(3)).fabrica], repositorio);
+    expect(resumo).toMatchObject({ novas: 3, analisadas: 0, requisicoesIa: 0 });
+    expect(estado.analises.size).toBe(0);
+  });
+
+  it('respeita o limite diário: não faz requisição quando a cota do dia acabou', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.usoIA = 200;
+    const { modelo, pedidos } = modeloFalso();
+    const { resumo, triagem } = await executar([fonteFalsa('a', listagem(5)).fabrica], repositorio, modelo, 200);
+
+    expect(pedidos).toHaveLength(0);
+    expect(resumo).toMatchObject({ analisadas: 0, requisicoesIa: 0, status: 'concluida', erro: null });
+    expect(triagem?.parada?.motivo).toBe('limite_diario');
+  });
+
+  it('para no 429 do Gemini e deixa o resto pendente, sem marcar a varredura como falha', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { modelo, pedidos } = modeloFalso((pedido, chamada) =>
+      chamada === 1 ? responderTudo(pedido) : new ErroCotaIA('Gemini recusou por cota (429)'),
+    );
+    const { resumo, triagem } = await executar([fonteFalsa("a", listagem(40)).fabrica], repositorio, modelo);
+
+    expect(pedidos).toHaveLength(2);
+    expect(estado.analises.size).toBe(20);
+    expect(triagem?.naoAnalisados).toBe(20);
+    expect(resumo).toMatchObject({ status: 'concluida', analisadas: 20, requisicoesIa: 2, erro: null });
+  });
+
+  it('pendentes de varreduras anteriores entram primeiro', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.salvas.push(projeto('a', 'antigo'));
+    const { modelo, pedidos } = modeloFalso();
+    await executar([fonteFalsa('a', [projeto('a', 'novo')]).fabrica], repositorio, modelo);
+
+    const titulos = JSON.parse(pedidos[0].usuario.slice(pedidos[0].usuario.indexOf('['))).map(
+      (p: { titulo: string }) => p.titulo,
+    );
+    expect(titulos).toEqual(['Projeto antigo', 'Projeto novo']);
+  });
+
+  it('erro inesperado do modelo fica registrado no resumo da varredura', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(() => new Error('Gemini respondeu HTTP 500'));
+    const { resumo } = await executar([fonteFalsa('a', listagem(2)).fabrica], repositorio, modelo);
+    expect(resumo.status).toBe('concluida');
+    expect(resumo.erro).toBe('ia: Gemini respondeu HTTP 500');
   });
 });

@@ -59,6 +59,8 @@ export interface PerfilModalidade {
   criterio: string;                         // regra de negócio em linguagem natural
   exemplos: ExemploTriagem[];
   pesos: Record<string, number>;
+  /** Nome e regra de pontuação de cada fator de `pesos`, usados na montagem do prompt. */
+  fatoresNota: Record<string, { nome: string; regra: string }>;
 }
 
 export interface AnaliseIA {

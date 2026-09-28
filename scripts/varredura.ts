@@ -3,6 +3,7 @@
  *
  *   npm run varredura -- --origem=manual        # varredura real (grava no banco)
  *   npm run varredura -- --origem=manual --simular   # coleta de verdade, mas não grava nada
+ *   npm run varredura -- --origem=manual --so-analise  # não coleta: só analisa os pendentes com a IA
  *
  * Execuções agendadas fora da janela configurada (dias e horário de São Paulo) encerram sem coletar.
  */
@@ -11,6 +12,7 @@ import { obterClienteBanco } from "../src/core/db/cliente";
 import { carregarConfiguracoes } from "../src/core/db/configuracoes";
 import { criarRepositorioVarredura } from "../src/core/db/varredura";
 import { ATRASO_TOLERADO_CRON_MIN, estaNaJanela } from "../src/core/horario";
+import { criarModeloGemini, lerAmbienteIA } from "../src/core/ia/modelo";
 import { registradorConsole } from "../src/core/log";
 import { executarVarredura, resumoForaDaJanela, type OrigemVarredura, type RepositorioVarredura } from "../src/core/pipeline";
 import type { OportunidadeBruta } from "../src/core/tipos";
@@ -22,10 +24,13 @@ function lerArgumentos(argv: string[]) {
   if (origemTexto !== "agendada" && origemTexto !== "manual") {
     throw new Error(`Origem inválida: "${origemTexto}". Use agendada ou manual.`);
   }
-  return { origem: origemTexto as OrigemVarredura, simular: argv.includes("--simular") };
+  const simular = argv.includes("--simular");
+  const soAnalise = argv.includes("--so-analise");
+  if (simular && soAnalise) throw new Error("Use --simular ou --so-analise, não os dois.");
+  return { origem: origemTexto as OrigemVarredura, simular, soAnalise };
 }
 
-/** Lê o banco de verdade (deduplicação real), mas não grava nada: mostra o que seria salvo. */
+/** Lê o banco de verdade (deduplicação real), mas não grava nada nem usa a IA: mostra o que seria salvo. */
 function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
   return {
     iniciarVarredura: async () => "simulacao",
@@ -44,11 +49,16 @@ function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
       }
       return oportunidades.length;
     },
+    listarPendentes: async () => [],
+    salvarAnalises: async () => 0,
+    usoIAHoje: (agora) => real.usoIAHoje(agora),
+    registrarUsoIA: async () => 0,
+    contextoTriagem: (modalidade) => real.contextoTriagem(modalidade),
   };
 }
 
 async function main() {
-  const { origem, simular } = lerArgumentos(process.argv.slice(2));
+  const { origem, simular, soAnalise } = lerArgumentos(process.argv.slice(2));
   const db = obterClienteBanco();
   const config = await carregarConfiguracoes(db);
   const repositorioReal = criarRepositorioVarredura(db);
@@ -64,20 +74,27 @@ async function main() {
   }
 
   if (simular) console.log("Modo simulação: coleta real, nada é gravado no banco.\n");
+  if (soAnalise) console.log("Modo só análise: nenhuma página é aberta; só os pendentes vão para a IA.\n");
 
   const repositorio = simular ? repositorioSimulado(repositorioReal) : repositorioReal;
   const http = criarClienteHttp();
+  const ambienteIA = lerAmbienteIA();
+  const modelo = ambienteIA.configurado && !simular ? criarModeloGemini() : undefined;
+  if (!ambienteIA.configurado) {
+    console.warn(`⚠ IA não configurada (${ambienteIA.faltando.join(", ")}): só coleta; a análise fica para depois.`);
+  }
   let falhou = false;
 
   for (const modalidade of modalidades) {
     const { resumo } = await executarVarredura({
       origem,
       modalidade: modalidade.id,
-      fontes: modalidade.fontes,
+      fontes: soAnalise ? [] : modalidade.fontes,
       config,
       repositorio,
       http,
       log: registradorConsole,
+      triagem: modelo ? { modelo, perfil: modalidade.perfil } : undefined,
     });
     falhou ||= resumo.status === "falhou";
   }

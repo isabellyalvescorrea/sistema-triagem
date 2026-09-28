@@ -18,9 +18,11 @@
     "gerar-hash-pin": "tsx scripts/gerar-hash-pin.ts",
     "gerar-segredo-sessao": "tsx scripts/gerar-segredo-sessao.ts",
     "verificar-banco": "tsx --env-file-if-exists=.env.local scripts/verificar-banco.ts",
-    "varredura": "tsx --env-file-if-exists=.env.local scripts/varredura.ts"
+    "varredura": "tsx --env-file-if-exists=.env.local scripts/varredura.ts",
+    "avaliar-ia": "tsx --env-file-if-exists=.env.local scripts/avaliar-ia.ts"
   },
   "dependencies": {
+    "@google/genai": "^2.24.0",
     "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.2.0",

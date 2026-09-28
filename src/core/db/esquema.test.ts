@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONFIGURACOES_PADRAO, configuracoesSchema } from '../config';
 import { casePortfolioSchema } from './portfolio';
-import { oportunidadeParaLinha } from './varredura';
+import { analiseParaLinha, linhaParaPendente, oportunidadeParaLinha } from './varredura';
 
 /**
  * Aplica as migrations de supabase/migrations num Postgres real (PGlite, em memória)
@@ -311,5 +311,48 @@ describe('compatibilidade com o repositório da varredura', () => {
   it('recusa nº de interessados negativo', async () => {
     expect(await falha(`insert into oportunidades (fonte, id_externo, url, titulo, num_interessados)
       values ('99freelas', 'neg', 'https://x.com', 't', -1)`)).toMatch(/check/);
+  });
+});
+
+describe('ciclo pendente → análise', () => {
+  it('a linha pendente vira OportunidadeBruta e a análise grava todos os campos', async () => {
+    const { rows } = await db.query(
+      `select id, fonte, id_externo, url, titulo, descricao, categoria, orcamento_texto, orcamento_min, orcamento_max,
+              publicado_em::text as publicado_em, num_propostas, num_interessados, cliente
+       from oportunidades where id_externo = '787805'`,
+    );
+    const pendente = linhaParaPendente(rows[0]);
+    expect(pendente.oportunidade).toMatchObject({ idExterno: '787805', numInteressados: 58, cliente: { avaliacao: 5 } });
+
+    const linha = analiseParaLinha(
+      {
+        idExterno: '787805',
+        veredito: 'nao_encaixa',
+        nota: 18,
+        motivo: 'E-commerce com gestão de produtos.',
+        escopoResumido: 'Loja virtual em WooCommerce',
+        complexidade: 'alta',
+        casePortfolio: null,
+        alertas: ['muitos interessados'],
+      },
+      new Date('2026-09-28T21:00:00Z'),
+      'gemini-3.8-flash',
+    );
+    const colunas = Object.keys(linha);
+    await db.query(
+      `update oportunidades set ${colunas.map((coluna, i) => `${coluna} = $${i + 1}`).join(', ')} where id = $${colunas.length + 1}`,
+      [...Object.values(linha), pendente.id],
+    );
+    const { rows: depois } = await db.query<{ status: string; veredito: string; nota: number; alertas: string[]; modelo_ia: string }>(
+      `select status, veredito, nota, alertas, modelo_ia from oportunidades where id = $1`,
+      [pendente.id],
+    );
+    expect(depois[0]).toEqual({
+      status: 'nova',
+      veredito: 'nao_encaixa',
+      nota: 18,
+      alertas: ['muitos interessados'],
+      modelo_ia: 'gemini-3.8-flash',
+    });
   });
 });

@@ -25,10 +25,45 @@ const pesos = {
   orcamento: 10,        // referência de R$ 250 por landing page; abaixo reduz e alerta, nunca descarta; "a combinar" e "aberto" são neutros
 } satisfies Record<string, number>;
 
+/**
+ * Como a IA deve pontuar cada fator. `{orcamentoReferencia}` e `{idadeMaxHoras}` são trocados
+ * pelos valores atuais das configurações quando o prompt é montado.
+ */
+const fatoresNota: Record<keyof typeof pesos, { nome: string; regra: string }> = {
+  aderenciaPerfil: {
+    nome: 'Aderência ao perfil',
+    regra: 'quão claramente o pedido é um site de apresentação, divulgação ou venda do tipo que ela faz. Julgue o significado, não as palavras.',
+  },
+  concorrencia: {
+    nome: 'Concorrência',
+    regra:
+      'menos propostas E menos interessados = mais pontos. Interessados indicam a concorrência que ainda vai chegar, então pesam junto com as propostas já enviadas. 0 propostas e poucos interessados = pontuação máxima; perto de 20 propostas ou muitos interessados = quase zero.',
+  },
+  recencia: {
+    nome: 'Recência',
+    regra: 'quanto mais novo, melhor. Publicado há menos de 2 horas = pontuação máxima; perto de {idadeMaxHoras} horas = quase zero.',
+  },
+  clarezaEscopo: {
+    nome: 'Clareza do escopo',
+    regra: 'pedido bem descrito (o que o site precisa ter, para quem, com que objetivo) fecha mais fácil. Escopo vago pontua pouco e gera o alerta "escopo vago".',
+  },
+  sinaisCliente: {
+    nome: 'Sinais do cliente',
+    regra:
+      'nota do cliente (0 a 5) e nº de avaliações. Nota alta com várias avaliações = pontuação máxima. Cliente SEM avaliações é novo, não ruim: dê metade dos pontos.',
+  },
+  orcamento: {
+    nome: 'Orçamento',
+    regra:
+      'referência de R$ {orcamentoReferencia} para uma landing page. Abaixo disso, reduza os pontos e inclua o alerta "orçamento abaixo da referência", mas nunca descarte por isso. Orçamento "Aberto", "A combinar" ou ausente é NEUTRO: dê metade dos pontos e NÃO gere alerta de orçamento.',
+  },
+};
+
 export const perfilFreelancer: PerfilModalidade = {
   modalidade: 'freelancer',
   criterio,
   pesos,
+  fatoresNota,
   exemplos: [
     {
       texto: 'Sou nutricionista e quero uma página pra divulgar meu atendimento online, com os planos e um botão pro pessoal me chamar no WhatsApp.',

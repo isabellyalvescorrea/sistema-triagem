@@ -118,6 +118,7 @@ export interface PerfilModalidade {
   criterio: string;                         // regra de negócio em linguagem natural
   exemplos: { texto: string; veredito: 'encaixa' | 'talvez' | 'nao_encaixa'; motivo: string }[];
   pesos: Record<string, number>;
+  fatoresNota: Record<string, { nome: string; regra: string }>; // como pontuar cada fator
 }
 
 export interface AnaliseIA {
@@ -300,6 +301,7 @@ concurrency:
 |---|---|
 | `GEMINI_API_KEY` | Vercel + GitHub Secrets |
 | `GEMINI_MODEL` | Vercel + GitHub Secrets |
+| `GEMINI_MODEL_RESERVA` | Vercel + GitHub Secrets (opcional: usado quando o principal está sobrecarregado) |
 | `SUPABASE_URL` | Vercel + GitHub Secrets |
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel + GitHub Secrets |
 | `VAPID_PUBLIC_KEY` | Vercel + GitHub Secrets (também exposta ao cliente como `NEXT_PUBLIC_VAPID_PUBLIC_KEY`) |
@@ -360,6 +362,19 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 - **Coleta (fase 5):** `src/core/coleta/http.ts` aplica a regra 3 (User-Agent honesto, 2 a 5 s entre requisições, timeout de 20 s, uma nova tentativa só em 5xx ou erro de rede, nunca em 429/4xx). As fontes são registradas como `FabricaFonte` (em `core/coleta/fonte.ts`) e recebem o contexto da varredura. Tudo que sai de um adapter passa por `oportunidadeBrutaSchema` (zod).
 - **Pipeline (fase 5):** `executarVarredura` roda: registrar → listar → deduplicar (também dentro da própria listagem) → pré-filtrar → detalhar → salvar como `pendente_analise`. No máximo 40 detalhes por varredura, dos mais recentes para os mais antigos; o resto volta na próxima. Se um detalhe falha, salva com os dados da listagem; se todos falham, a fonte conta como falha. O acesso ao banco passa pela interface `RepositorioVarredura` (implementação real em `core/db/varredura.ts`).
 - **Worker:** `npm run varredura -- --origem=manual|agendada [--simular]`. Execuções agendadas fora da janela gravam uma varredura `fora_da_janela` e encerram.
+- **Triagem com IA (fase 6):** `src/core/ia/`.
+  - `prompt.ts` monta o prompt de sistema com: critério do perfil, regra de cada fator da nota (`perfil.fatoresNota`, com `{orcamentoReferencia}` e `{idadeMaxHoras}` preenchidos das configurações), portfólio ativo, exemplos fixos, os 15 feedbacks mais recentes e uma instrução para ignorar comandos escondidos no texto dos projetos.
+  - Os projetos vão em JSON compacto, com a descrição cortada em 3.000 caracteres.
+  - `schema.ts` tem o JSON schema (`responseJsonSchema`) e a validação zod.
+  - `triagem.ts` faz os lotes: confere a cota antes de cada requisição, inclusive no reenvio, reenvia só os itens inválidos uma vez e para no 429 ou no limite diário.
+  - `ajustes.ts` garante em código as regras de orçamento: "Aberto" é neutro, e orçamento conhecido abaixo da referência sempre gera alerta. Também confere que o case sugerido existe.
+  - O pipeline analisa até 5 lotes por varredura, com os pendentes mais antigos primeiro. As análises viram `status = nova`.
+  - Sem `GEMINI_API_KEY`/`GEMINI_MODEL`, a varredura só coleta. O modo `--simular` nunca usa IA.
+- **Modelos (fase 6):** principal `GEMINI_MODEL=gemini-3.8-flash` (10/10 na avaliação). Ele alterna momentos de HTTP 503 ("high demand"), por isso o `modelo.ts` repete erros 5xx com espera de 5 s e 20 s e, se continuar indisponível, usa o `GEMINI_MODEL_RESERVA` opcional (`gemini-3.5-flash-lite`, 9/10 na avaliação, um pouco otimista em pedidos vagos). O 429 (cota) nunca troca de modelo nem é repetido.
+- **Modelo de cada análise:** a coluna `oportunidades.modelo_ia` guarda o modelo que respondeu de fato (o `modelVersion` do Gemini): o principal ou o reserva. O painel mostra essa informação no detalhe da oportunidade. Migration `20260929150000_modelo_ia.sql`.
+- **Limite diário de IA:** 40 requisições (valor conservador). A cota gratuita não é publicada na documentação, só no AI Studio da conta (aistudio.google.com/rate-limit). Ao confirmar o RPD, use no máximo 80% dele. Migration `20260929120000_limite_diario_ia.sql`.
+- **Só análise:** `npm run varredura -- --origem=manual --so-analise` manda os pendentes para a IA sem abrir nenhuma página (não conta na regra de uma varredura por hora).
+- **Avaliação da IA:** 10 casos manuais em `src/modalidades/freelancer/avaliacao.ts`. `npm run avaliar-ia` envia os 10 ao Gemini real e compara com o esperado (meta: pelo menos 8/10).
 - **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 
 @AGENTS.md

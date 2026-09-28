@@ -1,17 +1,25 @@
 import type { Configuracoes } from './config';
 import type { ContextoFonte, FabricaFonte } from './coleta/fonte';
 import type { ClienteHttp } from './coleta/http';
+import type { CasePortfolio } from './db/portfolio';
+import type { ModeloIA } from './ia/modelo';
+import { montarPromptSistema, type FeedbackExemplo } from './ia/prompt';
+import { analisarPendentes, type AnaliseComOrigem, type PendenteParaAnalise, type ResultadoTriagem } from './ia/triagem';
 import type { Registrador } from './log';
 import { prefiltrar } from './prefiltro';
-import type { ModalidadeId, OportunidadeBruta } from './tipos';
+import type { AnaliseIA, ModalidadeId, OportunidadeBruta, PerfilModalidade } from './tipos';
 
 /**
  * Pipeline de varredura (CLAUDE.md, seção 6).
- * Fase 5: registrar → listar → deduplicar → pré-filtrar → detalhar → salvar como `pendente_analise`.
- * A análise com IA (etapas 6 a 9) entra na fase 6; os pendentes entram primeiro no próximo lote.
+ * registrar → listar → deduplicar → pré-filtrar → detalhar → salvar como `pendente_analise` →
+ * analisar em lote (pendentes mais antigos primeiro) → salvar análises → fechar.
+ * A notificação (etapa 9) entra na fase 8.
  */
 
 export type OrigemVarredura = 'agendada' | 'manual';
+
+/** Teto de lotes enviados à IA por varredura (mantém a execução dentro de poucos minutos). */
+export const MAX_LOTES_POR_VARREDURA = 5;
 
 /** Teto de páginas de detalhe abertas por varredura; o que sobrar volta na próxima (ainda não está no banco). */
 export const MAX_DETALHES_POR_VARREDURA = 40;
@@ -38,6 +46,19 @@ export interface RepositorioVarredura {
   registrarSaudeFonte(fonte: string, resultado: ResultadoSaudeFonte, quando: Date): Promise<number>;
   idsExistentes(fonte: string, idsExternos: string[]): Promise<Set<string>>;
   salvarPendentes(modalidade: ModalidadeId, oportunidades: OportunidadeBruta[]): Promise<number>;
+  /** Pendentes de análise, dos mais antigos para os mais novos. */
+  listarPendentes(modalidade: ModalidadeId, limite: number): Promise<PendenteParaAnalise[]>;
+  salvarAnalises(analises: AnaliseComOrigem[], quando: Date): Promise<number>;
+  usoIAHoje(agora: Date): Promise<number>;
+  registrarUsoIA(quantidade: number, agora: Date): Promise<number>;
+  /** Portfólio ativo e os feedbacks mais recentes, para o prompt. */
+  contextoTriagem(modalidade: ModalidadeId): Promise<{ portfolio: CasePortfolio[]; feedbacks: FeedbackExemplo[] }>;
+}
+
+/** O que a varredura precisa para analisar com IA. Sem isso, os pendentes aguardam a próxima. */
+export interface TriagemVarredura {
+  modelo: ModeloIA;
+  perfil: PerfilModalidade;
 }
 
 export interface EntradaVarredura {
@@ -48,6 +69,7 @@ export interface EntradaVarredura {
   repositorio: RepositorioVarredura;
   http: ClienteHttp;
   log: Registrador;
+  triagem?: TriagemVarredura;
   agora?: () => Date;
 }
 
@@ -81,6 +103,7 @@ export interface ResultadoVarredura {
   idVarredura: string;
   resumo: ResumoVarredura;
   porFonte: MetricasFonte[];
+  triagem?: ResultadoTriagem;
 }
 
 function mensagemDe(erro: unknown): string {
@@ -161,7 +184,7 @@ async function processarFonte(
     throw new Error(`[${fabrica.id}] todas as ${aDetalhar.length} páginas de detalhe falharam`);
   }
 
-  // Salvar como pendente de análise (a IA entra na fase 6)
+  // Salvar como pendente: a análise acontece depois, junto com os pendentes de varreduras anteriores
   metricas.salvas = await repositorio.salvarPendentes(modalidade, completas);
   return metricas;
 }
@@ -178,6 +201,7 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
   const porFonte: MetricasFonte[] = [];
   const detalhesDisponiveis = { restantes: MAX_DETALHES_POR_VARREDURA };
   let erroGeral: string | null = null;
+  let triagem: ResultadoTriagem | undefined;
 
   try {
     const inativas = await repositorio.fontesInativas();
@@ -227,6 +251,13 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
         }
       }
     }
+
+    // 6 a 8. Analisar em lote, com controle de cota, e salvar as análises
+    if (entrada.triagem) {
+      triagem = await triarPendentes(entrada, entrada.triagem, agora);
+    } else {
+      log.aviso('[ia] IA não configurada (GEMINI_API_KEY/GEMINI_MODEL): pendentes aguardam a próxima varredura.');
+    }
   } catch (erro) {
     erroGeral = mensagemDe(erro);
     log.erro(`Varredura interrompida: ${erroGeral}`);
@@ -239,16 +270,72 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
     status: erroGeral || todasFalharam ? 'falhou' : 'concluida',
     coletadas: porFonte.reduce((total, metricas) => total + metricas.listadas, 0),
     novas: porFonte.reduce((total, metricas) => total + metricas.salvas, 0),
-    analisadas: 0,
+    analisadas: triagem?.analises.length ?? 0,
     notificadas: 0,
-    requisicoesIa: 0,
-    erro: erroGeral ?? (fontesComErro.map((metricas) => `${metricas.fonte}: ${metricas.erro}`).join(' | ') || null),
+    requisicoesIa: triagem?.requisicoes ?? 0,
+    erro:
+      erroGeral ??
+      ([
+        ...fontesComErro.map((metricas) => `${metricas.fonte}: ${metricas.erro}`),
+        ...(triagem?.parada?.motivo === 'erro_modelo' ? [`ia: ${triagem.parada.detalhe}`] : []),
+      ].join(' | ') ||
+        null),
     duracaoSeg: Math.max(0, Math.ceil((fim.getTime() - inicio.getTime()) / 1000)),
   };
 
   // 10. Fechar
   await repositorio.finalizarVarredura(idVarredura, resumo, fim);
-  log.info(`Varredura ${idVarredura} ${resumo.status}: ${resumo.coletadas} coletadas, ${resumo.novas} novas, ${resumo.duracaoSeg}s.`);
+  log.info(
+    `Varredura ${idVarredura} ${resumo.status}: ${resumo.coletadas} coletadas, ${resumo.novas} novas, ` +
+      `${resumo.analisadas} analisadas (${resumo.requisicoesIa} requisições de IA), ${resumo.duracaoSeg}s.`,
+  );
 
-  return { idVarredura, resumo, porFonte };
+  return { idVarredura, resumo, porFonte, triagem };
+}
+
+async function triarPendentes(
+  entrada: EntradaVarredura,
+  { modelo, perfil }: TriagemVarredura,
+  agora: () => Date,
+): Promise<ResultadoTriagem> {
+  const { repositorio, config, log, modalidade } = entrada;
+  const pendentes = await repositorio.listarPendentes(modalidade, config.tamanhoLote * MAX_LOTES_POR_VARREDURA);
+  if (pendentes.length === 0) {
+    log.info('[ia] nenhum projeto pendente de análise.');
+    return { analises: [], naoAnalisados: 0, requisicoes: 0 };
+  }
+
+  const { portfolio, feedbacks } = await repositorio.contextoTriagem(modalidade);
+  const resultado = await analisarPendentes({
+    pendentes,
+    modelo,
+    contador: {
+      usoHoje: () => repositorio.usoIAHoje(agora()),
+      registrar: (quantidade) => repositorio.registrarUsoIA(quantidade, agora()),
+    },
+    promptSistema: montarPromptSistema({ perfil, config, portfolio, feedbacks }),
+    regras: {
+      orcamentoReferencia: config.orcamentoReferencia,
+      slugsPortfolio: new Set(portfolio.map((caso) => caso.slug)),
+    },
+    limiteDiario: config.limiteDiarioIA,
+    tamanhoLote: config.tamanhoLote,
+    maxLotes: MAX_LOTES_POR_VARREDURA,
+    agora,
+    log,
+  });
+
+  await repositorio.salvarAnalises(resultado.analises, agora());
+
+  const contagem = (veredito: AnaliseIA['veredito']) =>
+    resultado.analises.filter(({ analise }) => analise.veredito === veredito).length;
+  log.info(
+    `[ia] ${resultado.analises.length} analisadas com ${modelo.nome} em ${resultado.requisicoes} requisição(ões): ` +
+      `${contagem('encaixa')} encaixam, ${contagem('talvez')} talvez, ${contagem('nao_encaixa')} não encaixam. ` +
+      `${resultado.naoAnalisados} continuam pendentes.`,
+  );
+  if (resultado.parada && resultado.parada.motivo !== 'erro_modelo') {
+    log.aviso(`[ia] análise interrompida: ${resultado.parada.detalhe}. O restante fica para a próxima varredura.`);
+  }
+  return resultado;
 }

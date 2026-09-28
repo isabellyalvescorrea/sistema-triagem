@@ -62,6 +62,11 @@ async function main() {
     if (error) throw new Error(error.message);
   });
 
+  await checar("coluna oportunidades.modelo_ia (migration 20260929150000)", async () => {
+    const { error } = await db.from("oportunidades").select("modelo_ia").limit(1);
+    if (error) throw new Error(error.message);
+  });
+
   await checar("configurações iniciais", async () => {
     const config = await carregarConfiguracoes(db);
     return `nota mínima ${config.notaMinimaNotificacao}, lote de ${config.tamanhoLote}, limite diário de IA ${config.limiteDiarioIA}`;
