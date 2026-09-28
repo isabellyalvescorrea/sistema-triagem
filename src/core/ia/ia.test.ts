@@ -331,6 +331,11 @@ describe('lerAmbienteIA', () => {
       modelo: 'modelo-qualquer',
     });
   });
+
+  it('aceita um modelo reserva opcional, diferente do principal', () => {
+    expect(lerAmbienteIA({ NODE_ENV: 'test', GEMINI_API_KEY: 'x', GEMINI_MODEL: 'a', GEMINI_MODEL_RESERVA: 'b' })).toMatchObject({ reserva: 'b' });
+    expect(lerAmbienteIA({ NODE_ENV: 'test', GEMINI_API_KEY: 'x', GEMINI_MODEL: 'a', GEMINI_MODEL_RESERVA: 'a' })).not.toHaveProperty('reserva');
+  });
 });
 
 describe('comNovasTentativas (erros passageiros do Gemini)', () => {

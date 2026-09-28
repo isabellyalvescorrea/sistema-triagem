@@ -301,6 +301,7 @@ concurrency:
 |---|---|
 | `GEMINI_API_KEY` | Vercel + GitHub Secrets |
 | `GEMINI_MODEL` | Vercel + GitHub Secrets |
+| `GEMINI_MODEL_RESERVA` | Vercel + GitHub Secrets (opcional: usado quando o principal está sobrecarregado) |
 | `SUPABASE_URL` | Vercel + GitHub Secrets |
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel + GitHub Secrets |
 | `VAPID_PUBLIC_KEY` | Vercel + GitHub Secrets (também exposta ao cliente como `NEXT_PUBLIC_VAPID_PUBLIC_KEY`) |
@@ -369,6 +370,9 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
   - `ajustes.ts` garante em código as regras de orçamento: "Aberto" é neutro, e orçamento conhecido abaixo da referência sempre gera alerta. Também confere que o case sugerido existe.
   - O pipeline analisa até 5 lotes por varredura, com os pendentes mais antigos primeiro. As análises viram `status = nova`.
   - Sem `GEMINI_API_KEY`/`GEMINI_MODEL`, a varredura só coleta. O modo `--simular` nunca usa IA.
+- **Modelos (fase 6):** principal `GEMINI_MODEL=gemini-3.8-flash` (10/10 na avaliação). Ele alterna momentos de HTTP 503 ("high demand"), por isso o `modelo.ts` repete erros 5xx com espera de 5 s e 20 s e, se continuar indisponível, usa o `GEMINI_MODEL_RESERVA` opcional (`gemini-3.5-flash-lite`, 9/10 na avaliação, um pouco otimista em pedidos vagos). O 429 (cota) nunca troca de modelo nem é repetido.
+- **Limite diário de IA:** 40 requisições (valor conservador). A cota gratuita não é publicada na documentação, só no AI Studio da conta (aistudio.google.com/rate-limit). Ao confirmar o RPD, use no máximo 80% dele. Migration `20260929120000_limite_diario_ia.sql`.
+- **Só análise:** `npm run varredura -- --origem=manual --so-analise` manda os pendentes para a IA sem abrir nenhuma página (não conta na regra de uma varredura por hora).
 - **Avaliação da IA:** 10 casos manuais em `src/modalidades/freelancer/avaliacao.ts`. `npm run avaliar-ia` envia os 10 ao Gemini real e compara com o esperado (meta: pelo menos 8/10).
 - **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 

@@ -63,13 +63,17 @@ export async function comNovasTentativas<T>(
   }
 }
 
-export type AmbienteIA = { configurado: true; chave: string; modelo: string } | { configurado: false; faltando: string[] };
+export type AmbienteIA =
+  | { configurado: true; chave: string; modelo: string; reserva?: string }
+  | { configurado: false; faltando: string[] };
 
 export function lerAmbienteIA(env: NodeJS.ProcessEnv = process.env): AmbienteIA {
   const chave = env.GEMINI_API_KEY?.trim() ?? '';
   const modelo = env.GEMINI_MODEL?.trim() ?? '';
   const faltando = [!chave && 'GEMINI_API_KEY', !modelo && 'GEMINI_MODEL'].filter((item): item is string => Boolean(item));
-  return faltando.length > 0 ? { configurado: false, faltando } : { configurado: true, chave, modelo };
+  const reserva = env.GEMINI_MODEL_RESERVA?.trim() || undefined;
+  if (faltando.length > 0) return { configurado: false, faltando };
+  return reserva && reserva !== modelo ? { configurado: true, chave, modelo, reserva } : { configurado: true, chave, modelo };
 }
 
 function traduzirErro(erro: unknown): Error {
@@ -85,17 +89,27 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
   if (!ambiente.configurado) {
     throw new Error(`IA não configurada: defina ${ambiente.faltando.join(' e ')}.`);
   }
-  const { chave, modelo } = ambiente;
+  const { chave, modelo, reserva } = ambiente;
   const cliente = new GoogleGenAI({ apiKey: chave });
 
+  /**
+   * Tenta o modelo principal (com novas tentativas). Se ele continuar sobrecarregado (5xx),
+   * e houver GEMINI_MODEL_RESERVA, tenta o reserva. Cota (429) nunca troca de modelo.
+   */
   async function gerar(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
-    return comNovasTentativas(() => gerarUmaVez(pedido, schemaJson));
+    try {
+      return await comNovasTentativas(() => gerarUmaVez(modelo, pedido, schemaJson));
+    } catch (erro) {
+      if (!reserva || !(erro instanceof ErroModeloIA) || !erro.passageiro) throw erro;
+      console.warn(`⚠ [ia] ${modelo} indisponível (${erro.message.slice(0, 80)}…); usando o reserva ${reserva}.`);
+      return comNovasTentativas(() => gerarUmaVez(reserva, pedido, schemaJson), { atrasos: [5_000] });
+    }
   }
 
-  async function gerarUmaVez(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
+  async function gerarUmaVez(nomeModelo: string, pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
     try {
       const resposta = await cliente.models.generateContent({
-        model: modelo,
+        model: nomeModelo,
         contents: pedido.usuario,
         config: {
           systemInstruction: pedido.sistema,
@@ -113,7 +127,7 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
   }
 
   return {
-    nome: modelo,
+    nome: reserva ? `${modelo} (reserva: ${reserva})` : modelo,
     gerarJson: (pedido) => gerar(pedido, pedido.schemaJson),
     gerarTexto: (pedido) => gerar(pedido),
   };

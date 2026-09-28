@@ -43,5 +43,6 @@ Todas as tabelas têm RLS ativado e nenhuma política: só o servidor, com a cha
 | `npm run gerar-segredo-sessao` | Imprime um `SESSION_SECRET` aleatório |
 | `npm run varredura -- --origem=manual` | Roda uma varredura agora (coleta, deduplica, pré-filtra, detalha e salva como pendente de análise) |
 | `npm run varredura -- --origem=manual --simular` | Coleta de verdade, mas não grava nada no banco: mostra o que seria salvo |
+| `npm run varredura -- --origem=manual --so-analise` | Não coleta: só envia os pendentes para a IA |
 | `npm run avaliar-ia` | Envia os 10 casos manuais ao Gemini e compara o veredito com o esperado (usa 1 ou 2 requisições da cota) |
 | `npm run verificar-banco` | Confere se o Supabase do `.env.local` está pronto (tabelas, dados iniciais, funções) |

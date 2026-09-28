@@ -36,8 +36,9 @@ export const configuracoesSchema = z.object({
   notaMinimaNotificacao: z.number().int().min(0).max(100),
   orcamentoReferencia: z.number().min(0),
   /**
-   * Teto diário de requisições ao Gemini. O valor inicial é provisório: confirmar o limite atual
-   * do modelo em GEMINI_MODEL no Google AI Studio e aplicar margem de segurança de 20%.
+   * Teto diário de requisições ao Gemini. Valor conservador (40): a cota gratuita só aparece no
+   * AI Studio da conta. Ao confirmar o RPD do modelo, use no máximo 80% dele. Um 429 do Gemini
+   * também interrompe a análise com segurança (os pendentes esperam a próxima varredura).
    */
   limiteDiarioIA: z.number().int().min(1),
   tamanhoLote: z.number().int().min(1).max(25),
@@ -53,7 +54,7 @@ export const CONFIGURACOES_PADRAO: Configuracoes = {
   maxPropostas: 20,
   notaMinimaNotificacao: 70,
   orcamentoReferencia: 250,
-  limiteDiarioIA: 200,
+  limiteDiarioIA: 40,
   tamanhoLote: 20,
   cooldownManualMin: 10,
 };
