@@ -1,7 +1,9 @@
+import { IconeRadar } from "@/components/icone-radar";
 import { modalidades } from "@/modalidades";
+import { sair } from "./acoes";
 
 /**
- * Página provisória da fase 1: confirma que a fundação está no ar e mostra o andamento da construção.
+ * Página provisória: confirma que o sistema está no ar e mostra o andamento da construção.
  * Na fase 7 ela vira o Painel geral (CLAUDE.md, seção 12).
  */
 
@@ -9,8 +11,8 @@ type EstadoFase = "concluida" | "proxima" | "pendente";
 
 const fases: { numero: number; titulo: string; estado: EstadoFase }[] = [
   { numero: 1, titulo: "Fundação", estado: "concluida" },
-  { numero: 2, titulo: "Segurança e PIN", estado: "proxima" },
-  { numero: 3, titulo: "Banco de dados", estado: "pendente" },
+  { numero: 2, titulo: "Segurança e PIN", estado: "concluida" },
+  { numero: 3, titulo: "Banco de dados", estado: "proxima" },
   { numero: 4, titulo: "Investigação do 99Freelas", estado: "pendente" },
   { numero: 5, titulo: "Adapter 99Freelas e pipeline", estado: "pendente" },
   { numero: 6, titulo: "Triagem com IA", estado: "pendente" },
@@ -33,17 +35,6 @@ const estiloEstado: Record<EstadoFase, string> = {
   pendente: "bg-superficie-sutil text-texto-suave",
 };
 
-function IconeRadar() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" opacity={0.35} />
-      <circle cx="12" cy="12" r="5" opacity={0.6} />
-      <path d="M12 12 18.5 5.5" />
-      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
 function IconeEstado({ estado }: { estado: EstadoFase }) {
   if (estado === "concluida") {
     return (
@@ -65,18 +56,31 @@ export default function PaginaInicial() {
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-destaque text-destaque-contraste shadow-cartao">
           <IconeRadar />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Radar de Freelas</h1>
           <p className="text-sm text-texto-suave">Triagem de oportunidades que valem uma proposta</p>
         </div>
+        <form action={sair} className="shrink-0">
+          <button
+            type="submit"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-borda bg-superficie px-3.5 text-sm font-medium text-texto-suave shadow-cartao transition-colors duration-150 hover:bg-superficie-sutil hover:text-texto"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 17H4.5A1.5 1.5 0 0 1 3 15.5v-11A1.5 1.5 0 0 1 4.5 3H8" />
+              <path d="m13 14 4-4-4-4" />
+              <path d="M17 10H8" />
+            </svg>
+            <span className="sr-only sm:not-sr-only">Sair</span>
+          </button>
+        </form>
       </header>
 
       <section aria-labelledby="titulo-status" className="rounded-2xl border border-borda bg-superficie p-5 shadow-cartao sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="titulo-status" className="text-base font-semibold sm:text-lg">Fundação pronta</h2>
+            <h2 id="titulo-status" className="text-base font-semibold sm:text-lg">Acesso protegido</h2>
             <p className="mt-1 text-sm leading-relaxed text-texto-suave">
-              O projeto está montado e os testes estão passando. As telas do painel entram na fase 7.
+              O painel agora exige PIN, com sessão de 30 dias. As telas do painel entram na fase 7.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-nota-alta-fundo px-3 py-1 text-xs font-medium text-nota-alta">

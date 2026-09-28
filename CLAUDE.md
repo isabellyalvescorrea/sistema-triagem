@@ -346,5 +346,10 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 - **Node 22 LTS** (e não Node 20): o Node 20 chegou ao fim do suporte em abril de 2026 e o Vitest atual exige Node 22.12 ou superior. Vale para o worker no Actions e para a Vercel. Versão fixada em `.nvmrc` e em `engines`.
 - O Next.js 16 muda algumas APIs em relação às versões anteriores: consultar `node_modules/next/dist/docs/` antes de escrever código de framework (ver `AGENTS.md`).
 - `src/core/` e `src/modalidades/` não podem importar `next` nem `react`. O ESLint bloqueia isso.
+- **Proxy, não middleware:** no Next.js 16 o arquivo se chama `src/proxy.ts` (runtime Node.js). Ele gera o nonce da CSP e barra quem não tem sessão. Páginas, Server Functions e rotas de API repetem a checagem (`exigirSessao()` / `respostaSemSessao()` em `src/seguranca/servidor.ts`).
+- **Renderização sempre dinâmica:** a CSP usa nonce por requisição, então o layout raiz chama `connection()`. As páginas `not-found` e `global-error` são próprias porque as padrão do Next usam `<style>` inline, que a CSP bloqueia.
+- **PIN:** de 6 a 12 números. `npm run gerar-hash-pin` entrega o `PIN_HASH` em base64, porque o `$` do hash bcrypt seria expandido pelo carregador de `.env` do Next. O código também aceita o hash puro. Trocar o PIN ou o `SESSION_SECRET` encerra todas as sessões.
+- **Tentativas de acesso:** até a fase 3 ficam em memória (por instância na Vercel). A fase 3 troca pelo repositório Supabase, e a tabela `tentativas_acesso` precisa de uma coluna `ultima_falha_em` (erros com mais de 15 min deixam de contar).
+- **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 
 @AGENTS.md

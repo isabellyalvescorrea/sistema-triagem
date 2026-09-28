@@ -111,9 +111,12 @@ body {
   font-family: var(--font-sans);
 }
 
-:focus-visible {
-  outline: 2px solid var(--foco);
-  outline-offset: 2px;
+/* Em @layer base para que utilitários como `focus:outline-none` + `focus:ring-*` possam substituí-lo. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--foco);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
