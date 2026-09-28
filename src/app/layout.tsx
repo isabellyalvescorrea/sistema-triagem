@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,7 +33,11 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Renderização sempre dinâmica: a CSP usa um nonce novo por requisição (ver src/proxy.ts),
+  // e páginas estáticas teriam scripts sem nonce, bloqueados pelo navegador.
+  await connection();
+
   return (
     <html
       lang="pt-BR"
