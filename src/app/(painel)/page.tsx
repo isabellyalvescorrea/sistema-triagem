@@ -13,14 +13,15 @@ const fases: { numero: number; titulo: string; estado: EstadoFase }[] = [
   { numero: 1, titulo: "Fundação", estado: "concluida" },
   { numero: 2, titulo: "Segurança e PIN", estado: "concluida" },
   { numero: 3, titulo: "Banco de dados", estado: "concluida" },
-  { numero: 4, titulo: "Investigação do 99Freelas", estado: "proxima" },
-  { numero: 5, titulo: "Adapter 99Freelas e pipeline", estado: "pendente" },
+  { numero: 4, titulo: "Investigação do 99Freelas", estado: "concluida" },
+  { numero: 5, titulo: "Adapter 99Freelas e pipeline", estado: "proxima" },
   { numero: 6, titulo: "Triagem com IA", estado: "pendente" },
   { numero: 7, titulo: "Painel", estado: "pendente" },
   { numero: 8, titulo: "PWA e notificações", estado: "pendente" },
   { numero: 9, titulo: "Varredura agendada", estado: "pendente" },
   { numero: 10, titulo: "Adapter Workana", estado: "pendente" },
-  { numero: 11, titulo: "Saúde e aprendizado", estado: "pendente" },
+  { numero: 11, titulo: "Novas fontes (GetNinjas, Trampos.co, BRFreelas)", estado: "pendente" },
+  { numero: 12, titulo: "Saúde e aprendizado", estado: "pendente" },
 ];
 
 const rotuloEstado: Record<EstadoFase, string> = {

@@ -18,11 +18,11 @@ PORTFÓLIO: indique o case mais próximo quando houver. Isso é apenas uma suges
 /** Pesos da nota de 0 a 100. A soma precisa ser exatamente 100. */
 const pesos = {
   aderenciaPerfil: 35,  // quão claramente é um site do tipo que ela faz
-  concorrencia: 20,     // menos propostas = mais pontos
+  concorrencia: 20,     // menos propostas e menos interessados = mais pontos
   recencia: 15,         // quanto mais novo, melhor
   clarezaEscopo: 10,    // pedido bem descrito fecha mais fácil
-  sinaisCliente: 10,    // pagamento verificado, histórico de contratações e avaliação
-  orcamento: 10,        // referência de R$ 250 por landing page; abaixo reduz e alerta, nunca descarta; "a combinar" é neutro
+  sinaisCliente: 10,    // nota do cliente e nº de avaliações (o que as fontes mostram publicamente)
+  orcamento: 10,        // referência de R$ 250 por landing page; abaixo reduz e alerta, nunca descarta; "a combinar" e "aberto" são neutros
 } satisfies Record<string, number>;
 
 export const perfilFreelancer: PerfilModalidade = {
