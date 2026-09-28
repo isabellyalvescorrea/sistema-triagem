@@ -17,11 +17,13 @@
     "verificar": "npm run lint && npm run typecheck && npm run test",
     "gerar-hash-pin": "tsx scripts/gerar-hash-pin.ts",
     "gerar-segredo-sessao": "tsx scripts/gerar-segredo-sessao.ts",
-    "verificar-banco": "tsx --env-file-if-exists=.env.local scripts/verificar-banco.ts"
+    "verificar-banco": "tsx --env-file-if-exists=.env.local scripts/verificar-banco.ts",
+    "varredura": "tsx --env-file-if-exists=.env.local scripts/varredura.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
+    "cheerio": "^1.2.0",
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",

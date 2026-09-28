@@ -96,7 +96,8 @@ export interface OportunidadeBruta {
   numInteressados?: number;   // quem demonstrou interesse e ainda pode enviar proposta
   cliente?: {
     pagamentoVerificado?: boolean;
-    avaliacao?: number;
+    avaliacao?: number;         // nota de 0 a 5
+    numAvaliacoes?: number;     // quantas avaliações a nota resume
     projetosPublicados?: number;
     contratacoes?: number;
   };
@@ -356,6 +357,9 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 - **Detalhes do esquema:** `portfolio.complexidade` usa `simples | media | media_alta | alta` e `portfolio.destaques` é `text[]`. `varreduras.status` usa `em_andamento | concluida | falhou | fora_da_janela`. Uma oportunidade fora de `pendente_analise` precisa ter veredito, nota e `analisado_em`.
 - **Funções SQL:** `incrementar_uso_ia(dia, quantidade)` (contador atômico, com o dia em São Paulo) e `aplicar_retencao()` (60 dias, exceto `proposta_enviada`, e também limpa tentativas e contadores antigos). Só a `service_role` pode executá-las.
 - **99Freelas (fase 4):** relatório em `docs/investigacao-99freelas.md`. Categorias varridas: `web-mobile-e-software`, `design-e-criacao` e `vendas-e-marketing` (as subcategorias "Outra" de cada uma entram junto). Os sinais do cliente são só a nota e o nº de avaliações da listagem, sem abrir o perfil. O orçamento "Aberto" é neutro, e o "Valor Mínimo" do detalhe é o lance mínimo da plataforma, não orçamento.
+- **Coleta (fase 5):** `src/core/coleta/http.ts` aplica a regra 3 (User-Agent honesto, 2 a 5 s entre requisições, timeout de 20 s, uma nova tentativa só em 5xx ou erro de rede, nunca em 429/4xx). As fontes são registradas como `FabricaFonte` (em `core/coleta/fonte.ts`) e recebem o contexto da varredura. Tudo que sai de um adapter passa por `oportunidadeBrutaSchema` (zod).
+- **Pipeline (fase 5):** `executarVarredura` roda: registrar → listar → deduplicar (também dentro da própria listagem) → pré-filtrar → detalhar → salvar como `pendente_analise`. No máximo 40 detalhes por varredura, dos mais recentes para os mais antigos; o resto volta na próxima. Se um detalhe falha, salva com os dados da listagem; se todos falham, a fonte conta como falha. O acesso ao banco passa pela interface `RepositorioVarredura` (implementação real em `core/db/varredura.ts`).
+- **Worker:** `npm run varredura -- --origem=manual|agendada [--simular]`. Execuções agendadas fora da janela gravam uma varredura `fora_da_janela` e encerram.
 - **Segredo da sessão:** `npm run gerar-segredo-sessao` gera o `SESSION_SECRET` (mínimo de 32 caracteres).
 
 @AGENTS.md

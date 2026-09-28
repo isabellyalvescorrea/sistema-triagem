@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONFIGURACOES_PADRAO, configuracoesSchema } from '../config';
 import { casePortfolioSchema } from './portfolio';
+import { oportunidadeParaLinha } from './varredura';
 
 /**
  * Aplica as migrations de supabase/migrations num Postgres real (PGlite, em memória)
@@ -269,5 +270,46 @@ describe('funções', () => {
       ['b'.repeat(64)],
     );
     expect(tentativas.rows[0].total).toBe(0);
+  });
+});
+
+describe('compatibilidade com o repositório da varredura', () => {
+  it('a linha montada por oportunidadeParaLinha entra no banco como pendente, com interessados', async () => {
+    const linha = oportunidadeParaLinha('freelancer', {
+      fonte: '99freelas',
+      idExterno: '787805',
+      url: 'https://www.99freelas.com.br/project/criar-site-em-woocommerce-787805',
+      titulo: 'Criar site em WooCommerce',
+      descricao: 'Preciso de um e-commerce.',
+      categoria: 'Web, Mobile & Software › Desenvolvimento Web',
+      orcamentoTexto: 'Aberto',
+      publicadoEm: new Date('2026-09-28T18:49:44Z'),
+      numPropostas: 45,
+      numInteressados: 58,
+      cliente: { avaliacao: 5, numAvaliacoes: 4, pagamentoVerificado: undefined },
+    });
+    const colunas = Object.keys(linha);
+    const valores = Object.values(linha).map((valor) =>
+      valor !== null && typeof valor === 'object' ? JSON.stringify(valor) : valor,
+    );
+    await db.query(
+      `insert into oportunidades (${colunas.join(', ')}) values (${colunas.map((_, i) => `$${i + 1}`).join(', ')})`,
+      valores,
+    );
+
+    const { rows } = await db.query<{ status: string; num_interessados: number; cliente: unknown; orcamento_min: null }>(
+      `select status, num_interessados, cliente, orcamento_min from oportunidades where id_externo = '787805'`,
+    );
+    expect(rows[0]).toEqual({
+      status: 'pendente_analise',
+      num_interessados: 58,
+      cliente: { avaliacao: 5, numAvaliacoes: 4 },
+      orcamento_min: null,
+    });
+  });
+
+  it('recusa nº de interessados negativo', async () => {
+    expect(await falha(`insert into oportunidades (fonte, id_externo, url, titulo, num_interessados)
+      values ('99freelas', 'neg', 'https://x.com', 't', -1)`)).toMatch(/check/);
   });
 });

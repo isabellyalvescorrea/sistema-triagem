@@ -1,4 +1,6 @@
-import type { FonteAdapter, ModalidadeId, PerfilModalidade } from '@/core/tipos';
+import type { FabricaFonte } from '@/core/coleta/fonte';
+import type { ModalidadeId, PerfilModalidade } from '@/core/tipos';
+import { fonte99Freelas } from './freelancer/fontes/99freelas';
 import { perfilFreelancer } from './freelancer/perfil';
 
 /**
@@ -12,8 +14,8 @@ export interface Modalidade {
   /** Descrição curta para acessibilidade e cabeçalhos. */
   descricao: string;
   perfil: PerfilModalidade;
-  /** Adapters de coleta. Entram na fase 5 (99Freelas) e na fase 10 (Workana). */
-  fontes: FonteAdapter[];
+  /** Fontes de coleta, na ordem em que são varridas. */
+  fontes: FabricaFonte[];
 }
 
 export const modalidades: readonly Modalidade[] = [
@@ -22,7 +24,7 @@ export const modalidades: readonly Modalidade[] = [
     nome: 'Freelas',
     descricao: 'Projetos freelance de landing pages e sites',
     perfil: perfilFreelancer,
-    fontes: [],
+    fontes: [fonte99Freelas],
   },
 ];
 

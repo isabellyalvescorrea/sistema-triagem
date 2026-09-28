@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIGURACOES_PADRAO } from './config';
+import type { FabricaFonte } from './coleta/fonte';
+import type { ClienteHttp } from './coleta/http';
+import { registradorSilencioso } from './log';
+import {
+  MAX_DETALHES_POR_VARREDURA,
+  executarVarredura,
+  removerRepetidos,
+  type RepositorioVarredura,
+  type ResultadoSaudeFonte,
+  type ResumoVarredura,
+} from './pipeline';
+import type { OportunidadeBruta } from './tipos';
+
+const AGORA = new Date('2026-09-28T21:00:00Z');
+const horasAtras = (horas: number) => new Date(AGORA.getTime() - horas * 3_600_000);
+
+const projeto = (fonte: string, id: string, extra: Partial<OportunidadeBruta> = {}): OportunidadeBruta => ({
+  fonte,
+  idExterno: id,
+  url: `https://exemplo.com/${fonte}/${id}`,
+  titulo: `Projeto ${id}`,
+  descricao: 'descrição da listagem',
+  publicadoEm: horasAtras(1),
+  numPropostas: 2,
+  ...extra,
+});
+
+function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativas: string[] = []) {
+  const estado = {
+    varreduras: [] as { id: string; origem: string; resumo?: ResumoVarredura }[],
+    saude: new Map<string, { falhas: number; ultimo: ResultadoSaudeFonte }>(),
+    salvas: [] as OportunidadeBruta[],
+    consultasDedup: [] as { fonte: string; ids: string[] }[],
+  };
+  const repositorio: RepositorioVarredura = {
+    async iniciarVarredura(origem) {
+      const id = `v${estado.varreduras.length + 1}`;
+      estado.varreduras.push({ id, origem });
+      return id;
+    },
+    async finalizarVarredura(id, resumo) {
+      estado.varreduras.find((v) => v.id === id)!.resumo = resumo;
+    },
+    async fontesInativas() {
+      return new Set(inativas);
+    },
+    async registrarSaudeFonte(fonte, resultado) {
+      const falhas = resultado.sucesso ? 0 : (estado.saude.get(fonte)?.falhas ?? 0) + 1;
+      estado.saude.set(fonte, { falhas, ultimo: resultado });
+      return falhas;
+    },
+    async idsExistentes(fonte, ids) {
+      estado.consultasDedup.push({ fonte, ids });
+      return new Set(ids.filter((id) => existentes[fonte]?.includes(id)));
+    },
+    async salvarPendentes(_modalidade, oportunidades) {
+      estado.salvas.push(...oportunidades);
+      return oportunidades.length;
+    },
+  };
+  return { repositorio, estado };
+}
+
+function fonteFalsa(
+  id: string,
+  listagem: OportunidadeBruta[] | Error,
+  opcoes: { falharDetalhe?: (o: OportunidadeBruta) => boolean } = {},
+) {
+  const detalhadas: string[] = [];
+  const fabrica: FabricaFonte = {
+    id,
+    nome: id,
+    modalidade: 'freelancer',
+    criar: () => ({
+      id,
+      nome: id,
+      modalidade: 'freelancer',
+      async listar() {
+        if (listagem instanceof Error) throw listagem;
+        return listagem;
+      },
+      async detalhar(parcial) {
+        detalhadas.push(parcial.idExterno);
+        if (opcoes.falharDetalhe?.(parcial)) throw new Error(`[${id}] detalhar ${parcial.idExterno}: HTTP 500`);
+        return { ...parcial, descricao: 'descrição completa', orcamentoTexto: 'Aberto' };
+      },
+    }),
+  };
+  return { fabrica, detalhadas };
+}
+
+const httpNulo: ClienteHttp = {
+  obterHtml: async () => {
+    throw new Error('não deveria ser chamado');
+  },
+};
+
+function executar(fontes: FabricaFonte[], repositorio: RepositorioVarredura) {
+  return executarVarredura({
+    origem: 'manual',
+    modalidade: 'freelancer',
+    fontes,
+    config: CONFIGURACOES_PADRAO,
+    repositorio,
+    http: httpNulo,
+    log: registradorSilencioso,
+    agora: () => AGORA,
+  });
+}
+
+describe('pipeline até a deduplicação', () => {
+  it('registra, lista, deduplica, pré-filtra, detalha e salva como pendente', async () => {
+    const { repositorio, estado } = repositorioEmMemoria({ a: ['1'] });
+    const { fabrica, detalhadas } = fonteFalsa('a', [
+      projeto('a', '1'), // já está no banco
+      projeto('a', '2'),
+      projeto('a', '3', { publicadoEm: horasAtras(30) }), // antigo
+      projeto('a', '4', { numPropostas: 50 }), // lotado
+      projeto('a', '5'),
+    ]);
+
+    const { resumo, porFonte } = await executar([fabrica], repositorio);
+
+    expect(detalhadas.sort()).toEqual(['2', '5']);
+    expect(estado.salvas.map((o) => o.idExterno).sort()).toEqual(['2', '5']);
+    expect(estado.salvas.every((o) => o.descricao === 'descrição completa')).toBe(true);
+    expect(porFonte[0]).toMatchObject({ listadas: 5, jaVistas: 1, descartadasNoPrefiltro: 2, detalhadas: 2, salvas: 2 });
+    expect(resumo).toMatchObject({ status: 'concluida', coletadas: 5, novas: 2, analisadas: 0, erro: null });
+    expect(estado.varreduras).toEqual([{ id: 'v1', origem: 'manual', resumo }]);
+    expect(estado.saude.get('a')).toEqual({ falhas: 0, ultimo: { sucesso: true } });
+  });
+
+  it('projeto já visto nunca é detalhado de novo', async () => {
+    const { repositorio } = repositorioEmMemoria({ a: ['1', '2'] });
+    const { fabrica, detalhadas } = fonteFalsa('a', [projeto('a', '1'), projeto('a', '2')]);
+    const { resumo } = await executar([fabrica], repositorio);
+    expect(detalhadas).toEqual([]);
+    expect(resumo.novas).toBe(0);
+  });
+
+  it('remove repetidos da própria listagem antes de consultar o banco', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { fabrica } = fonteFalsa('a', [projeto('a', '1'), projeto('a', '1'), projeto('a', '2')]);
+    await executar([fabrica], repositorio);
+    expect(estado.consultasDedup).toEqual([{ fonte: 'a', ids: ['1', '2'] }]);
+    expect(estado.salvas).toHaveLength(2);
+  });
+
+  it('a falha de uma fonte não derruba as outras e fica registrada na saúde', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const quebrada = fonteFalsa('quebrada', new Error('HTTP 503'));
+    const boa = fonteFalsa('boa', [projeto('boa', '1')]);
+
+    const { resumo, porFonte } = await executar([quebrada.fabrica, boa.fabrica], repositorio);
+
+    expect(resumo.status).toBe('concluida');
+    expect(resumo.erro).toBe('quebrada: HTTP 503');
+    expect(estado.salvas.map((o) => o.idExterno)).toEqual(['1']);
+    expect(porFonte.map((m) => [m.fonte, m.erro ?? null])).toEqual([
+      ['quebrada', 'HTTP 503'],
+      ['boa', null],
+    ]);
+    expect(estado.saude.get('quebrada')).toEqual({ falhas: 1, ultimo: { sucesso: false, erro: 'HTTP 503' } });
+  });
+
+  it('conta falhas consecutivas e zera no primeiro sucesso', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const quebrada = fonteFalsa('x', new Error('fora do ar'));
+    await executar([quebrada.fabrica], repositorio);
+    await executar([quebrada.fabrica], repositorio);
+    await executar([quebrada.fabrica], repositorio);
+    expect(estado.saude.get('x')?.falhas).toBe(3);
+
+    await executar([fonteFalsa('x', []).fabrica], repositorio);
+    expect(estado.saude.get('x')?.falhas).toBe(0);
+  });
+
+  it('varredura falha quando todas as fontes falham', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { resumo } = await executar([fonteFalsa('x', new Error('fora do ar')).fabrica], repositorio);
+    expect(resumo.status).toBe('falhou');
+  });
+
+  it('pula fontes desativadas no painel', async () => {
+    const { repositorio, estado } = repositorioEmMemoria({}, ['a']);
+    const { fabrica } = fonteFalsa('a', [projeto('a', '1')]);
+    const { porFonte } = await executar([fabrica], repositorio);
+    expect(porFonte).toEqual([]);
+    expect(estado.salvas).toEqual([]);
+  });
+
+  it('se um detalhe falha, salva com os dados da listagem', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { fabrica } = fonteFalsa('a', [projeto('a', '1'), projeto('a', '2')], {
+      falharDetalhe: (o) => o.idExterno === '1',
+    });
+    const { porFonte } = await executar([fabrica], repositorio);
+    expect(porFonte[0]).toMatchObject({ detalhadas: 1, falhasDetalhe: 1, salvas: 2 });
+    expect(estado.salvas.find((o) => o.idExterno === '1')?.descricao).toBe('descrição da listagem');
+  });
+
+  it('se todos os detalhes falham, a fonte é marcada como falha (layout mudou?)', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { fabrica } = fonteFalsa('a', [projeto('a', '1')], { falharDetalhe: () => true });
+    const { porFonte } = await executar([fabrica], repositorio);
+    expect(porFonte[0].erro).toMatch(/todas as 1 páginas de detalhe falharam/);
+    expect(estado.salvas).toEqual([]);
+  });
+
+  it('respeita o teto de detalhes por varredura, priorizando os mais recentes', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const listagem = Array.from({ length: MAX_DETALHES_POR_VARREDURA + 5 }, (_, i) =>
+      projeto('a', String(i), { publicadoEm: new Date(AGORA.getTime() - i * 60_000) }),
+    );
+    const { fabrica, detalhadas } = fonteFalsa('a', listagem);
+    const { porFonte } = await executar([fabrica], repositorio);
+
+    expect(detalhadas).toHaveLength(MAX_DETALHES_POR_VARREDURA);
+    expect(detalhadas).not.toContain(String(MAX_DETALHES_POR_VARREDURA + 4)); // o mais antigo fica para depois
+    expect(porFonte[0].adiadas).toBe(5);
+    expect(estado.salvas).toHaveLength(MAX_DETALHES_POR_VARREDURA);
+  });
+
+  it('erro no banco durante a varredura fecha como falhou, com o motivo', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    repositorio.fontesInativas = async () => {
+      throw new Error('[banco] ler fontes inativas: timeout');
+    };
+    const { resumo } = await executar([fonteFalsa('a', []).fabrica], repositorio);
+    expect(resumo).toMatchObject({ status: 'falhou', erro: '[banco] ler fontes inativas: timeout' });
+    expect(estado.varreduras[0].resumo?.status).toBe('falhou');
+  });
+});
+
+describe('removerRepetidos', () => {
+  it('mantém a primeira ocorrência de cada fonte + id', () => {
+    const lista = [projeto('a', '1'), projeto('b', '1'), projeto('a', '1', { titulo: 'repetido' })];
+    expect(removerRepetidos(lista).map((o) => `${o.fonte}:${o.idExterno}:${o.titulo}`)).toEqual([
+      'a:1:Projeto 1',
+      'b:1:Projeto 1',
+    ]);
+  });
+});

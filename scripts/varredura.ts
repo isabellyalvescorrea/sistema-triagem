@@ -1,0 +1,91 @@
+/**
+ * Ponto de entrada do worker (GitHub Actions ou local).
+ *
+ *   npm run varredura -- --origem=manual        # varredura real (grava no banco)
+ *   npm run varredura -- --origem=manual --simular   # coleta de verdade, mas não grava nada
+ *
+ * Execuções agendadas fora da janela configurada (dias e horário de São Paulo) encerram sem coletar.
+ */
+import { criarClienteHttp } from "../src/core/coleta/http";
+import { obterClienteBanco } from "../src/core/db/cliente";
+import { carregarConfiguracoes } from "../src/core/db/configuracoes";
+import { criarRepositorioVarredura } from "../src/core/db/varredura";
+import { ATRASO_TOLERADO_CRON_MIN, estaNaJanela } from "../src/core/horario";
+import { registradorConsole } from "../src/core/log";
+import { executarVarredura, resumoForaDaJanela, type OrigemVarredura, type RepositorioVarredura } from "../src/core/pipeline";
+import type { OportunidadeBruta } from "../src/core/tipos";
+import { modalidades } from "../src/modalidades";
+
+function lerArgumentos(argv: string[]) {
+  const valor = (nome: string) => argv.find((arg) => arg.startsWith(`--${nome}=`))?.split("=")[1];
+  const origemTexto = valor("origem") ?? process.env.ORIGEM ?? "agendada";
+  if (origemTexto !== "agendada" && origemTexto !== "manual") {
+    throw new Error(`Origem inválida: "${origemTexto}". Use agendada ou manual.`);
+  }
+  return { origem: origemTexto as OrigemVarredura, simular: argv.includes("--simular") };
+}
+
+/** Lê o banco de verdade (deduplicação real), mas não grava nada: mostra o que seria salvo. */
+function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
+  return {
+    iniciarVarredura: async () => "simulacao",
+    finalizarVarredura: async () => {},
+    fontesInativas: () => real.fontesInativas(),
+    registrarSaudeFonte: async () => 0,
+    idsExistentes: (fonte, ids) => real.idsExistentes(fonte, ids),
+    salvarPendentes: async (_modalidade, oportunidades: OportunidadeBruta[]) => {
+      for (const oportunidade of oportunidades) {
+        const quando = oportunidade.publicadoEm?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) ?? "?";
+        console.log(
+          `   • [${oportunidade.idExterno}] ${oportunidade.titulo} — ${oportunidade.categoria ?? "sem categoria"} · ` +
+            `${oportunidade.numPropostas ?? "?"} propostas · ${oportunidade.numInteressados ?? "?"} interessados · ` +
+            `orçamento: ${oportunidade.orcamentoTexto ?? "?"} · publicado ${quando}`,
+        );
+      }
+      return oportunidades.length;
+    },
+  };
+}
+
+async function main() {
+  const { origem, simular } = lerArgumentos(process.argv.slice(2));
+  const db = obterClienteBanco();
+  const config = await carregarConfiguracoes(db);
+  const repositorioReal = criarRepositorioVarredura(db);
+  const agora = new Date();
+
+  if (origem === "agendada" && !estaNaJanela(agora, config, ATRASO_TOLERADO_CRON_MIN)) {
+    console.log("Fora da janela configurada (dias e horário de São Paulo). Nada a fazer.");
+    if (!simular) {
+      const id = await repositorioReal.iniciarVarredura(origem, agora);
+      await repositorioReal.finalizarVarredura(id, resumoForaDaJanela(), agora);
+    }
+    return;
+  }
+
+  if (simular) console.log("Modo simulação: coleta real, nada é gravado no banco.\n");
+
+  const repositorio = simular ? repositorioSimulado(repositorioReal) : repositorioReal;
+  const http = criarClienteHttp();
+  let falhou = false;
+
+  for (const modalidade of modalidades) {
+    const { resumo } = await executarVarredura({
+      origem,
+      modalidade: modalidade.id,
+      fontes: modalidade.fontes,
+      config,
+      repositorio,
+      http,
+      log: registradorConsole,
+    });
+    falhou ||= resumo.status === "falhou";
+  }
+
+  process.exitCode = falhou ? 1 : 0;
+}
+
+main().catch((erro: unknown) => {
+  console.error("✖ Varredura abortada:", erro instanceof Error ? erro.message : erro);
+  process.exit(1);
+});
