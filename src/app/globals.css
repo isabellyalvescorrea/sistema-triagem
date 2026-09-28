@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/*
+ * Tokens de design do Radar de Freelas.
+ * Todas as combinações texto/fundo abaixo atendem WCAG AA (4.5:1 para texto normal).
+ * O tema segue o sistema; `data-theme` no <html> permite forçar claro ou escuro no futuro.
+ */
+:root {
+  color-scheme: light;
+  --fundo: #f5f6f8;
+  --superficie: #ffffff;
+  --superficie-sutil: #f0f2f5;
+  --borda: #e3e6eb;
+  --texto: #0f1728;
+  --texto-suave: #475467;
+  --destaque: #4338ca;
+  --destaque-hover: #3730a3;
+  --destaque-contraste: #ffffff;
+  --destaque-sutil: #eef0ff;
+  --foco: #4338ca;
+  --nota-alta: #067647;
+  --nota-alta-fundo: #ecfdf3;
+  --nota-media: #93370d;
+  --nota-media-fundo: #fffaeb;
+  --nota-baixa: #b42318;
+  --nota-baixa-fundo: #fef3f2;
+  --sombra: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px rgb(16 24 40 / 0.06);
+  --sombra-elevada: 0 2px 4px rgb(16 24 40 / 0.06), 0 12px 32px rgb(16 24 40 / 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fundo: #0b0f17;
+    --superficie: #131a26;
+    --superficie-sutil: #1a2231;
+    --borda: #263144;
+    --texto: #e8ebf1;
+    --texto-suave: #a4aec0;
+    --destaque: #a5b4fc;
+    --destaque-hover: #c7d2fe;
+    --destaque-contraste: #0b0f17;
+    --destaque-sutil: #1e2340;
+    --foco: #a5b4fc;
+    --nota-alta: #6ce9a6;
+    --nota-alta-fundo: #0f2a1d;
+    --nota-media: #fec84b;
+    --nota-media-fundo: #2b2110;
+    --nota-baixa: #fda29b;
+    --nota-baixa-fundo: #2f1614;
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+    --sombra-elevada: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fundo: #0b0f17;
+  --superficie: #131a26;
+  --superficie-sutil: #1a2231;
+  --borda: #263144;
+  --texto: #e8ebf1;
+  --texto-suave: #a4aec0;
+  --destaque: #a5b4fc;
+  --destaque-hover: #c7d2fe;
+  --destaque-contraste: #0b0f17;
+  --destaque-sutil: #1e2340;
+  --foco: #a5b4fc;
+  --nota-alta: #6ce9a6;
+  --nota-alta-fundo: #0f2a1d;
+  --nota-media: #fec84b;
+  --nota-media-fundo: #2b2110;
+  --nota-baixa: #fda29b;
+  --nota-baixa-fundo: #2f1614;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+  --sombra-elevada: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-superficie-sutil: var(--superficie-sutil);
+  --color-borda: var(--borda);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-destaque: var(--destaque);
+  --color-destaque-hover: var(--destaque-hover);
+  --color-destaque-contraste: var(--destaque-contraste);
+  --color-destaque-sutil: var(--destaque-sutil);
+  --color-foco: var(--foco);
+  --color-nota-alta: var(--nota-alta);
+  --color-nota-alta-fundo: var(--nota-alta-fundo);
+  --color-nota-media: var(--nota-media);
+  --color-nota-media-fundo: var(--nota-media-fundo);
+  --color-nota-baixa: var(--nota-baixa);
+  --color-nota-baixa-fundo: var(--nota-baixa-fundo);
+  --shadow-cartao: var(--sombra);
+  --shadow-cartao-elevado: var(--sombra-elevada);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
