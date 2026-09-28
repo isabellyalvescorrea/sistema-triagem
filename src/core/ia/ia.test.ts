@@ -4,7 +4,7 @@ import type { AnaliseIA, OportunidadeBruta } from '../tipos';
 import { perfilFreelancer } from '@/modalidades/freelancer/perfil';
 import { ALERTA_ORCAMENTO_BAIXO, ajustarAnalise } from './ajustes';
 import { montarLotes } from './lotes';
-import { ErroCotaIA, lerAmbienteIA, type ModeloIA, type PedidoJson } from './modelo';
+import { ErroCotaIA, ErroModeloIA, comNovasTentativas, lerAmbienteIA, type ModeloIA, type PedidoJson } from './modelo';
 import { LIMITE_DESCRICAO, montarPromptSistema, montarPromptUsuario, projetoParaPrompt } from './prompt';
 import { validarResposta } from './schema';
 import { analisarPendentes, type ContadorUsoIA, type EntradaTriagem, type PendenteParaAnalise } from './triagem';
@@ -330,5 +330,38 @@ describe('lerAmbienteIA', () => {
       chave: 'x',
       modelo: 'modelo-qualquer',
     });
+  });
+});
+
+describe('comNovasTentativas (erros passageiros do Gemini)', () => {
+  function roteiro(resultados: (string | Error)[]) {
+    let chamadas = 0;
+    const esperas: number[] = [];
+    const chamada = async () => {
+      const resultado = resultados[chamadas++];
+      if (resultado instanceof Error) throw resultado;
+      return resultado;
+    };
+    return { chamada, esperas, esperar: async (ms: number) => void esperas.push(ms), total: () => chamadas };
+  }
+
+  it('repete em 503 com espera crescente e devolve quando o modelo volta', async () => {
+    const r = roteiro([new ErroModeloIA('HTTP 503', true), new ErroModeloIA('HTTP 503', true), 'ok']);
+    await expect(comNovasTentativas(r.chamada, { atrasos: [5000, 20000], esperar: r.esperar })).resolves.toBe('ok');
+    expect(r.esperas).toEqual([5000, 20000]);
+  });
+
+  it('desiste depois das novas tentativas configuradas', async () => {
+    const r = roteiro([new ErroModeloIA('503', true), new ErroModeloIA('503', true), new ErroModeloIA('503', true)]);
+    await expect(comNovasTentativas(r.chamada, { atrasos: [1, 1], esperar: r.esperar })).rejects.toThrow('503');
+    expect(r.total()).toBe(3);
+  });
+
+  it('nunca repete 429 (cota) nem erro do pedido', async () => {
+    for (const erro of [new ErroCotaIA('429'), new ErroModeloIA('HTTP 400', false)]) {
+      const r = roteiro([erro, 'ok']);
+      await expect(comNovasTentativas(r.chamada, { atrasos: [1], esperar: r.esperar })).rejects.toBe(erro);
+      expect(r.total()).toBe(1);
+    }
   });
 });

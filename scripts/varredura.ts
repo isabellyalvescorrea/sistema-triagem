@@ -3,6 +3,7 @@
  *
  *   npm run varredura -- --origem=manual        # varredura real (grava no banco)
  *   npm run varredura -- --origem=manual --simular   # coleta de verdade, mas não grava nada
+ *   npm run varredura -- --origem=manual --so-analise  # não coleta: só analisa os pendentes com a IA
  *
  * Execuções agendadas fora da janela configurada (dias e horário de São Paulo) encerram sem coletar.
  */
@@ -23,7 +24,10 @@ function lerArgumentos(argv: string[]) {
   if (origemTexto !== "agendada" && origemTexto !== "manual") {
     throw new Error(`Origem inválida: "${origemTexto}". Use agendada ou manual.`);
   }
-  return { origem: origemTexto as OrigemVarredura, simular: argv.includes("--simular") };
+  const simular = argv.includes("--simular");
+  const soAnalise = argv.includes("--so-analise");
+  if (simular && soAnalise) throw new Error("Use --simular ou --so-analise, não os dois.");
+  return { origem: origemTexto as OrigemVarredura, simular, soAnalise };
 }
 
 /** Lê o banco de verdade (deduplicação real), mas não grava nada nem usa a IA: mostra o que seria salvo. */
@@ -54,7 +58,7 @@ function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
 }
 
 async function main() {
-  const { origem, simular } = lerArgumentos(process.argv.slice(2));
+  const { origem, simular, soAnalise } = lerArgumentos(process.argv.slice(2));
   const db = obterClienteBanco();
   const config = await carregarConfiguracoes(db);
   const repositorioReal = criarRepositorioVarredura(db);
@@ -70,6 +74,7 @@ async function main() {
   }
 
   if (simular) console.log("Modo simulação: coleta real, nada é gravado no banco.\n");
+  if (soAnalise) console.log("Modo só análise: nenhuma página é aberta; só os pendentes vão para a IA.\n");
 
   const repositorio = simular ? repositorioSimulado(repositorioReal) : repositorioReal;
   const http = criarClienteHttp();
@@ -84,7 +89,7 @@ async function main() {
     const { resumo } = await executarVarredura({
       origem,
       modalidade: modalidade.id,
-      fontes: modalidade.fontes,
+      fontes: soAnalise ? [] : modalidade.fontes,
       config,
       repositorio,
       http,

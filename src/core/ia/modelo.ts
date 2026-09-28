@@ -29,9 +29,37 @@ export class ErroCotaIA extends Error {
 }
 
 export class ErroModeloIA extends Error {
-  constructor(mensagem: string) {
+  /** Erro passageiro do servidor (5xx ou rede): vale tentar de novo em alguns segundos. */
+  readonly passageiro: boolean;
+
+  constructor(mensagem: string, passageiro = false) {
     super(mensagem);
     this.name = 'ErroModeloIA';
+    this.passageiro = passageiro;
+  }
+}
+
+/** Espera antes de cada nova tentativa em erro passageiro (ex.: 503 "high demand"). */
+export const ATRASOS_NOVAS_TENTATIVAS_MS = [5_000, 20_000];
+
+const esperarReal = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+
+/**
+ * Repete a chamada em erros passageiros (5xx, rede), com espera crescente.
+ * Cota (429) e erros do pedido (4xx) nunca são repetidos.
+ */
+export async function comNovasTentativas<T>(
+  chamada: () => Promise<T>,
+  { atrasos = ATRASOS_NOVAS_TENTATIVAS_MS, esperar = esperarReal }: { atrasos?: number[]; esperar?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  for (let tentativa = 0; ; tentativa += 1) {
+    try {
+      return await chamada();
+    } catch (erro) {
+      const passageiro = erro instanceof ErroModeloIA && erro.passageiro;
+      if (!passageiro || tentativa >= atrasos.length) throw erro;
+      await esperar(atrasos[tentativa]);
+    }
   }
 }
 
@@ -47,9 +75,9 @@ export function lerAmbienteIA(env: NodeJS.ProcessEnv = process.env): AmbienteIA 
 function traduzirErro(erro: unknown): Error {
   if (erro instanceof ApiError) {
     if (erro.status === 429) return new ErroCotaIA(`Gemini recusou por cota (429): ${erro.message}`);
-    return new ErroModeloIA(`Gemini respondeu HTTP ${erro.status}: ${erro.message}`);
+    return new ErroModeloIA(`Gemini respondeu HTTP ${erro.status}: ${erro.message}`, erro.status >= 500);
   }
-  return new ErroModeloIA(`falha ao chamar o Gemini: ${erro instanceof Error ? erro.message : String(erro)}`);
+  return new ErroModeloIA(`falha ao chamar o Gemini: ${erro instanceof Error ? erro.message : String(erro)}`, true);
 }
 
 export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloIA {
@@ -61,6 +89,10 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
   const cliente = new GoogleGenAI({ apiKey: chave });
 
   async function gerar(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
+    return comNovasTentativas(() => gerarUmaVez(pedido, schemaJson));
+  }
+
+  async function gerarUmaVez(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
     try {
       const resposta = await cliente.models.generateContent({
         model: modelo,
