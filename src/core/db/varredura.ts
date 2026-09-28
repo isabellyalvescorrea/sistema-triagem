@@ -98,8 +98,9 @@ export function linhaParaPendente(linha: unknown) {
   return { id: dados.id, oportunidade };
 }
 
-export function analiseParaLinha(analise: AnaliseIA, quando: Date) {
+export function analiseParaLinha(analise: AnaliseIA, quando: Date, modelo: string) {
   return {
+    modelo_ia: modelo,
     veredito: analise.veredito,
     nota: analise.nota,
     motivo: analise.motivo,
@@ -199,11 +200,11 @@ export function criarRepositorioVarredura(db: ClienteBanco): RepositorioVarredur
 
     async salvarAnalises(analises, quando) {
       let salvas = 0;
-      for (const { id, analise } of analises) {
+      for (const { id, analise, modelo } of analises) {
         // Só atualiza quem ainda está pendente: nunca sobrescreve uma análise já feita.
         const { error, count } = await db
           .from('oportunidades')
-          .update(analiseParaLinha(analise, quando), { count: 'exact' })
+          .update(analiseParaLinha(analise, quando, modelo), { count: 'exact' })
           .eq('id', id)
           .eq('status', 'pendente_analise');
         if (error) throw new ErroBanco(`salvar análise de ${id}`, error);

@@ -28,8 +28,15 @@ export interface PendenteParaAnalise {
 
 export type MotivoParada = 'limite_diario' | 'cota_gemini' | 'erro_modelo';
 
+export interface AnaliseComOrigem {
+  id: string;
+  analise: AnaliseIA;
+  /** Modelo que fez a análise (principal ou reserva). */
+  modelo: string;
+}
+
 export interface ResultadoTriagem {
-  analises: { id: string; analise: AnaliseIA }[];
+  analises: AnaliseComOrigem[];
   naoAnalisados: number;
   requisicoes: number;
   parada?: { motivo: MotivoParada; detalhe: string };
@@ -72,9 +79,9 @@ export async function analisarPendentes(entrada: EntradaTriagem): Promise<Result
       resultado.requisicoes += 1;
 
       const paraPrompt: ItemTriagem[] = restantes.map(({ chave, oportunidade }) => ({ chave, oportunidade }));
-      let texto: string;
+      let resposta: { texto: string; modelo: string };
       try {
-        texto = await modelo.gerarJson({
+        resposta = await modelo.gerarJson({
           sistema: entrada.promptSistema,
           usuario: montarPromptUsuario(paraPrompt, entrada.agora()),
           schemaJson: SCHEMA_JSON_RESPOSTA,
@@ -87,13 +94,17 @@ export async function analisarPendentes(entrada: EntradaTriagem): Promise<Result
       }
 
       const { validas, invalidos } = validarResposta(
-        texto,
+        resposta.texto,
         restantes.map((item) => item.chave),
       );
       for (const item of restantes) {
         const analise = validas.get(item.chave);
         if (analise) {
-          resultado.analises.push({ id: item.id, analise: ajustarAnalise(analise, item.oportunidade, entrada.regras) });
+          resultado.analises.push({
+            id: item.id,
+            analise: ajustarAnalise(analise, item.oportunidade, entrada.regras),
+            modelo: resposta.modelo,
+          });
         }
       }
 

@@ -246,9 +246,9 @@ describe('analisarPendentes (lotes + cota + reenvio)', () => {
         chamadas.push(ids);
         const resposta = responder(ids, chamadas.length);
         if (resposta instanceof Error) throw resposta;
-        return typeof resposta === 'string' ? resposta : JSON.stringify(resposta);
+        return { texto: typeof resposta === 'string' ? resposta : JSON.stringify(resposta), modelo: `modelo-${chamadas.length}` };
       },
-      gerarTexto: async () => '',
+      gerarTexto: async () => ({ texto: '', modelo: 'falso' }),
     };
     return { falso, chamadas };
   }
@@ -279,6 +279,8 @@ describe('analisarPendentes (lotes + cota + reenvio)', () => {
 
     expect(chamadas).toEqual([['p1', 'p2', 'p3'], ['p2', 'p3']]);
     expect(resultado.analises.map((a) => a.id)).toEqual(['uuid-1', 'uuid-2', 'uuid-3']);
+    // cada análise guarda o modelo que respondeu naquela chamada
+    expect(resultado.analises.map((a) => a.modelo)).toEqual(['modelo-1', 'modelo-2', 'modelo-2']);
     expect(resultado.requisicoes).toBe(2);
     expect(uso.total()).toBe(2);
   });

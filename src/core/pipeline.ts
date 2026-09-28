@@ -4,7 +4,7 @@ import type { ClienteHttp } from './coleta/http';
 import type { CasePortfolio } from './db/portfolio';
 import type { ModeloIA } from './ia/modelo';
 import { montarPromptSistema, type FeedbackExemplo } from './ia/prompt';
-import { analisarPendentes, type PendenteParaAnalise, type ResultadoTriagem } from './ia/triagem';
+import { analisarPendentes, type AnaliseComOrigem, type PendenteParaAnalise, type ResultadoTriagem } from './ia/triagem';
 import type { Registrador } from './log';
 import { prefiltrar } from './prefiltro';
 import type { AnaliseIA, ModalidadeId, OportunidadeBruta, PerfilModalidade } from './tipos';
@@ -48,7 +48,7 @@ export interface RepositorioVarredura {
   salvarPendentes(modalidade: ModalidadeId, oportunidades: OportunidadeBruta[]): Promise<number>;
   /** Pendentes de análise, dos mais antigos para os mais novos. */
   listarPendentes(modalidade: ModalidadeId, limite: number): Promise<PendenteParaAnalise[]>;
-  salvarAnalises(analises: { id: string; analise: AnaliseIA }[], quando: Date): Promise<number>;
+  salvarAnalises(analises: AnaliseComOrigem[], quando: Date): Promise<number>;
   usoIAHoje(agora: Date): Promise<number>;
   registrarUsoIA(quantidade: number, agora: Date): Promise<number>;
   /** Portfólio ativo e os feedbacks mais recentes, para o prompt. */

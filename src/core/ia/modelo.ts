@@ -12,12 +12,18 @@ export interface PedidoJson {
   schemaJson: unknown;
 }
 
+/** Texto gerado e o nome do modelo que respondeu de fato (o principal ou o reserva). */
+export interface RespostaModelo {
+  texto: string;
+  modelo: string;
+}
+
 export interface ModeloIA {
   readonly nome: string;
-  /** Devolve o texto JSON gerado pelo modelo. */
-  gerarJson(pedido: PedidoJson): Promise<string>;
+  /** Devolve o JSON gerado pelo modelo. */
+  gerarJson(pedido: PedidoJson): Promise<RespostaModelo>;
   /** Devolve texto livre (usado para rascunhos de proposta). */
-  gerarTexto(pedido: Omit<PedidoJson, 'schemaJson'>): Promise<string>;
+  gerarTexto(pedido: Omit<PedidoJson, 'schemaJson'>): Promise<RespostaModelo>;
 }
 
 /** O Gemini recusou por cota (HTTP 429): o resto fica pendente para a próxima varredura. */
@@ -96,7 +102,7 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
    * Tenta o modelo principal (com novas tentativas). Se ele continuar sobrecarregado (5xx),
    * e houver GEMINI_MODEL_RESERVA, tenta o reserva. Cota (429) nunca troca de modelo.
    */
-  async function gerar(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
+  async function gerar(pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<RespostaModelo> {
     try {
       return await comNovasTentativas(() => gerarUmaVez(modelo, pedido, schemaJson));
     } catch (erro) {
@@ -106,7 +112,11 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
     }
   }
 
-  async function gerarUmaVez(nomeModelo: string, pedido: Omit<PedidoJson, 'schemaJson'>, schemaJson?: unknown): Promise<string> {
+  async function gerarUmaVez(
+    nomeModelo: string,
+    pedido: Omit<PedidoJson, 'schemaJson'>,
+    schemaJson?: unknown,
+  ): Promise<RespostaModelo> {
     try {
       const resposta = await cliente.models.generateContent({
         model: nomeModelo,
@@ -119,7 +129,7 @@ export function criarModeloGemini(env: NodeJS.ProcessEnv = process.env): ModeloI
       });
       const texto = resposta.text;
       if (!texto) throw new ErroModeloIA('o Gemini devolveu uma resposta vazia');
-      return texto;
+      return { texto, modelo: resposta.modelVersion || nomeModelo };
     } catch (erro) {
       if (erro instanceof ErroModeloIA) throw erro;
       throw traduzirErro(erro);

@@ -336,16 +336,23 @@ describe('ciclo pendente → análise', () => {
         alertas: ['muitos interessados'],
       },
       new Date('2026-09-28T21:00:00Z'),
+      'gemini-3.8-flash',
     );
     const colunas = Object.keys(linha);
     await db.query(
       `update oportunidades set ${colunas.map((coluna, i) => `${coluna} = $${i + 1}`).join(', ')} where id = $${colunas.length + 1}`,
       [...Object.values(linha), pendente.id],
     );
-    const { rows: depois } = await db.query<{ status: string; veredito: string; nota: number; alertas: string[] }>(
-      `select status, veredito, nota, alertas from oportunidades where id = $1`,
+    const { rows: depois } = await db.query<{ status: string; veredito: string; nota: number; alertas: string[]; modelo_ia: string }>(
+      `select status, veredito, nota, alertas, modelo_ia from oportunidades where id = $1`,
       [pendente.id],
     );
-    expect(depois[0]).toEqual({ status: 'nova', veredito: 'nao_encaixa', nota: 18, alertas: ['muitos interessados'] });
+    expect(depois[0]).toEqual({
+      status: 'nova',
+      veredito: 'nao_encaixa',
+      nota: 18,
+      alertas: ['muitos interessados'],
+      modelo_ia: 'gemini-3.8-flash',
+    });
   });
 });

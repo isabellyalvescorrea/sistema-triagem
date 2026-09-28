@@ -146,10 +146,10 @@ function modeloFalso(comportamento: (pedido: PedidoJson, chamada: number) => str
       pedidos.push(pedido);
       const resposta = comportamento(pedido, pedidos.length);
       if (resposta instanceof Error) throw resposta;
-      return resposta;
+      return { texto: resposta, modelo: 'modelo-falso' };
     },
     async gerarTexto() {
-      return '';
+      return { texto: '', modelo: 'modelo-falso' };
     },
   };
   return { modelo, pedidos };
