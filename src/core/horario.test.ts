@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIGURACOES_PADRAO } from './config';
-import { ATRASO_TOLERADO_CRON_MIN, estaNaJanela, momentoEmSaoPaulo, paraMinutos } from './horario';
+import { ATRASO_TOLERADO_CRON_MIN, diaEmSaoPaulo, estaNaJanela, momentoEmSaoPaulo, paraMinutos } from './horario';
 
 const utc = (iso: string) => new Date(`${iso}Z`);
 
@@ -83,5 +83,12 @@ describe('cron do GitHub Actions (CLAUDE.md, seção 13)', () => {
     }
 
     expect(disparos).toBe(15 * 5); // 08h a 22h = 15 execuções por dia útil
+  });
+});
+
+describe('diaEmSaoPaulo', () => {
+  it('usa o dia de São Paulo, não o de UTC', () => {
+    expect(diaEmSaoPaulo(utc('2026-09-29T02:59:00'))).toBe('2026-09-28'); // 23:59 de segunda em SP
+    expect(diaEmSaoPaulo(utc('2026-09-29T03:00:00'))).toBe('2026-09-29'); // meia-noite em SP
   });
 });

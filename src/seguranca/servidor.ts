@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { lerAmbienteBanco, obterClienteBanco } from "@/core/db/cliente";
 import { lerAmbienteSeguranca } from "./ambiente";
 import { ROTA_ENTRAR } from "./rotas";
 import { criarTokenSessao, nomeCookieSessao, opcoesCookieSessao, tokenSessaoValido } from "./sessao";
 import { criarRepositorioTentativasEmMemoria, type RepositorioTentativas } from "./tentativas";
+import { criarRepositorioTentativasNoBanco } from "./tentativas-banco";
 
 /**
  * Ponte entre as regras de segurança e o Next.js (cookies, redirecionamentos).
@@ -53,11 +55,24 @@ export async function encerrarSessao(): Promise<void> {
 }
 
 const globalComTentativas = globalThis as typeof globalThis & {
-  __radarTentativas?: RepositorioTentativas;
+  __radarTentativasMemoria?: RepositorioTentativas;
 };
 
-/** Repositório de tentativas de acesso. Na fase 3 passa a usar a tabela `tentativas_acesso`. */
+/**
+ * Repositório de tentativas de acesso: tabela `tentativas_acesso` no Supabase.
+ * Em produção o banco é obrigatório (sem ele o login falha fechado). Só em `next dev` sem Supabase
+ * configurado cai para a memória, para permitir testar a tela do PIN localmente.
+ */
 export function repositorioTentativas(): RepositorioTentativas {
-  globalComTentativas.__radarTentativas ??= criarRepositorioTentativasEmMemoria();
-  return globalComTentativas.__radarTentativas;
+  if (lerAmbienteBanco().configurado) {
+    return criarRepositorioTentativasNoBanco(obterClienteBanco());
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Banco não configurado: o bloqueio de tentativas exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.");
+  }
+  if (!globalComTentativas.__radarTentativasMemoria) {
+    console.warn("[seguranca] Supabase não configurado: tentativas de acesso em memória (apenas desenvolvimento).");
+    globalComTentativas.__radarTentativasMemoria = criarRepositorioTentativasEmMemoria();
+  }
+  return globalComTentativas.__radarTentativasMemoria;
 }
