@@ -38,6 +38,7 @@ const TEXTOS: [string, string, string][] = [
   ["texto-suave", "fundo", "descrições da página"],
   ["texto-suave", "superficie", "textos secundários dos cards"],
   ["texto-suave", "superficie-sutil", "etiquetas neutras (Vista, Desativado)"],
+  ["texto", "superficie-sutil", "passos do caminho no guia de instalação"],
   ["destaque", "fundo", "links"],
   ["destaque", "superficie", "links nos cards (Ver todas, Editar)"],
   ["destaque", "destaque-sutil", "item ativo do menu, hover de links, status marcado"],
@@ -60,6 +61,8 @@ const COMPONENTES: [string, string, string][] = [
   ["borda-controle", "fundo", "borda de campos fora de cards (PIN)"],
   ["destaque", "superficie", "borda de campo focado e opção marcada"],
   ["nota-baixa", "superficie", "borda de campo com erro"],
+  ["texto-suave", "destaque-sutil", "botão de dispensar o convite de notificações"],
+  ["borda-controle", "superficie-sutil", "círculo dos passos do guia sobre áreas sutis"],
 ];
 
 describe.each([
