@@ -7,6 +7,7 @@
  *
  * Execuções agendadas fora da janela configurada (dias e horário de São Paulo) encerram sem coletar.
  */
+import { comDuracaoDoJob, lerInicioJob } from "../src/core/actions";
 import { criarClienteHttp } from "../src/core/coleta/http";
 import { obterClienteBanco } from "../src/core/db/cliente";
 import { carregarConfiguracoes } from "../src/core/db/configuracoes";
@@ -67,8 +68,9 @@ async function main() {
   const { origem, simular, soAnalise } = lerArgumentos(process.argv.slice(2));
   const db = obterClienteBanco();
   const config = await carregarConfiguracoes(db);
-  const repositorioReal = criarRepositorioVarredura(db);
   const agora = new Date();
+  // No Actions, a duração gravada conta o job inteiro (checkout e npm ci), como o GitHub cobra.
+  const repositorioReal = comDuracaoDoJob(criarRepositorioVarredura(db), lerInicioJob(process.env, agora));
 
   if (origem === "agendada" && !estaNaJanela(agora, config, ATRASO_TOLERADO_CRON_MIN)) {
     console.log("Fora da janela configurada (dias e horário de São Paulo). Nada a fazer.");
