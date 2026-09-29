@@ -14,6 +14,8 @@ import { criarRepositorioVarredura } from "../src/core/db/varredura";
 import { ATRASO_TOLERADO_CRON_MIN, estaNaJanela } from "../src/core/horario";
 import { criarModeloGemini, lerAmbienteIA } from "../src/core/ia/modelo";
 import { registradorConsole } from "../src/core/log";
+import { criarRepositorioInscricoes } from "../src/core/db/push";
+import { criarNotificador, lerAmbientePush } from "../src/core/push/envio";
 import { executarVarredura, resumoForaDaJanela, type OrigemVarredura, type RepositorioVarredura } from "../src/core/pipeline";
 import type { OportunidadeBruta } from "../src/core/tipos";
 import { modalidades } from "../src/modalidades";
@@ -54,8 +56,12 @@ function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
     usoIAHoje: (agora) => real.usoIAHoje(agora),
     registrarUsoIA: async () => 0,
     contextoTriagem: (modalidade) => real.contextoTriagem(modalidade),
+    listarNotificaveis: async () => [],
+    marcarNotificadas: async () => {},
   };
 }
+
+const nomesFontes = new Map(modalidades.flatMap((modalidade) => modalidade.fontes.map((fonte) => [fonte.id, fonte.nome])));
 
 async function main() {
   const { origem, simular, soAnalise } = lerArgumentos(process.argv.slice(2));
@@ -83,6 +89,21 @@ async function main() {
   if (!ambienteIA.configurado) {
     console.warn(`⚠ IA não configurada (${ambienteIA.faltando.join(", ")}): só coleta; a análise fica para depois.`);
   }
+  const ambientePush = lerAmbientePush();
+  if (!ambientePush.configurado && !simular) {
+    console.warn(`⚠ Web Push não configurado (${ambientePush.faltando.join(", ")}): a varredura não notifica.`);
+  }
+  const notificacao =
+    ambientePush.configurado && !simular
+      ? {
+          notificador: criarNotificador({
+            repositorio: criarRepositorioInscricoes(db),
+            log: registradorConsole,
+            vapid: ambientePush.vapid,
+          }),
+          nomeFonte: (id: string) => nomesFontes.get(id) ?? id,
+        }
+      : undefined;
   let falhou = false;
 
   for (const modalidade of modalidades) {
@@ -95,6 +116,7 @@ async function main() {
       http,
       log: registradorConsole,
       triagem: modelo ? { modelo, perfil: modalidade.perfil } : undefined,
+      notificacao,
     });
     falhou ||= resumo.status === "falhou";
   }

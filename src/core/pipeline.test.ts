@@ -13,6 +13,8 @@ import {
 } from './pipeline';
 import type { ModeloIA, PedidoJson } from './ia/modelo';
 import { ErroCotaIA } from './ia/modelo';
+import type { Notificador } from './push/envio';
+import type { MensagemPush } from './push/mensagens';
 import type { AnaliseIA, OportunidadeBruta } from './tipos';
 import { perfilFreelancer } from '@/modalidades/freelancer/perfil';
 
@@ -38,6 +40,7 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     consultasDedup: [] as { fonte: string; ids: string[] }[],
     analises: new Map<string, AnaliseIA>(),
     usoIA: 0,
+    notificadas: new Set<string>(),
   };
   const idDe = (o: OportunidadeBruta) => `${o.fonte}:${o.idExterno}`;
   const repositorio: RepositorioVarredura = {
@@ -85,6 +88,27 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     async contextoTriagem() {
       return { portfolio: [], feedbacks: [] };
     },
+    async listarNotificaveis(_modalidade, notaMinima) {
+      return estado.salvas
+        .filter((o) => {
+          const analise = estado.analises.get(idDe(o));
+          return analise?.veredito === 'encaixa' && analise.nota >= notaMinima && !estado.notificadas.has(idDe(o));
+        })
+        .map((o) => ({
+          id: idDe(o),
+          titulo: o.titulo,
+          nota: estado.analises.get(idDe(o))!.nota,
+          fonte: o.fonte,
+          numPropostas: o.numPropostas ?? null,
+          publicadoEm: o.publicadoEm ?? null,
+          orcamentoTexto: o.orcamentoTexto ?? null,
+          orcamentoMin: o.orcamentoMin ?? null,
+          orcamentoMax: o.orcamentoMax ?? null,
+        }));
+    },
+    async marcarNotificadas(ids) {
+      for (const id of ids) estado.notificadas.add(id);
+    },
   };
   return { repositorio, estado };
 }
@@ -123,7 +147,13 @@ const httpNulo: ClienteHttp = {
   },
 };
 
-function executar(fontes: FabricaFonte[], repositorio: RepositorioVarredura, modelo?: ModeloIA, limiteDiarioIA = 200) {
+function executar(
+  fontes: FabricaFonte[],
+  repositorio: RepositorioVarredura,
+  modelo?: ModeloIA,
+  limiteDiarioIA = 200,
+  notificador?: Notificador,
+) {
   return executarVarredura({
     origem: 'manual',
     modalidade: 'freelancer',
@@ -134,7 +164,20 @@ function executar(fontes: FabricaFonte[], repositorio: RepositorioVarredura, mod
     log: registradorSilencioso,
     agora: () => AGORA,
     triagem: modelo ? { modelo, perfil: perfilFreelancer } : undefined,
+    notificacao: notificador ? { notificador, nomeFonte: (id) => `Fonte ${id.toUpperCase()}` } : undefined,
   });
+}
+
+/** Notificador falso: registra as mensagens e simula `inscricoes` aparelhos inscritos. */
+function notificadorFalso(inscricoes = 1) {
+  const mensagens: MensagemPush[] = [];
+  const notificador: Notificador = {
+    async enviar(mensagem) {
+      mensagens.push(mensagem);
+      return { inscricoes, entregues: inscricoes, removidas: 0, falhas: 0 };
+    },
+  };
+  return { notificador, mensagens };
 }
 
 /** Modelo falso: responde "encaixa" com nota 80 para cada projeto do lote. */
@@ -381,5 +424,97 @@ describe('pipeline com triagem por IA', () => {
     const { resumo } = await executar([fonteFalsa('a', listagem(2)).fabrica], repositorio, modelo);
     expect(resumo.status).toBe('concluida');
     expect(resumo.erro).toBe('ia: Gemini respondeu HTTP 500');
+  });
+});
+
+describe('pipeline: notificações (etapa 9)', () => {
+  const listagem = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      projeto('a', String(i), { titulo: `Site ${i}`, publicadoEm: new Date(AGORA.getTime() - (i + 1) * 60_000) }),
+    );
+  const notaPorId = (notas: Record<string, number>) => (pedido: PedidoJson) =>
+    JSON.stringify({
+      analises: idsDoPedido(pedido).map((id) => ({
+        idExterno: id,
+        veredito: (notas[String(Number(id.slice(1)) - 1)] ?? 0) >= 50 ? 'encaixa' : 'nao_encaixa',
+        nota: notas[String(Number(id.slice(1)) - 1)] ?? 10,
+        motivo: 'Site de divulgação.',
+        escopoResumido: 'Site institucional simples',
+        complexidade: 'simples',
+        casePortfolio: null,
+        alertas: [],
+      })),
+    });
+
+  it('notifica só o que encaixa com nota ≥ notaMinimaNotificacao (70), no formato da seção 10', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(notaPorId({ '0': 86, '1': 69, '2': 20 }));
+    const { notificador, mensagens } = notificadorFalso();
+    const { resumo } = await executar([fonteFalsa('a', listagem(3)).fabrica], repositorio, modelo, 200, notificador);
+
+    expect(mensagens).toEqual([
+      {
+        titulo: '⭐ 86 · Site 0',
+        corpo: 'Fonte A · 2 propostas · há 1 min · Aberto',
+        url: '/oportunidades/a:0',
+        tag: 'oportunidade-a:0',
+      },
+    ]);
+    expect(resumo.notificadas).toBe(1);
+    expect([...estado.notificadas]).toEqual(['a:0']);
+  });
+
+  it('mais de 3 notificáveis viram uma notificação só, que abre a lista', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(notaPorId({ '0': 75, '1': 91, '2': 80, '3': 72, '4': 88 }));
+    const { notificador, mensagens } = notificadorFalso();
+    const { resumo } = await executar([fonteFalsa('a', listagem(5)).fabrica], repositorio, modelo, 200, notificador);
+
+    expect(mensagens).toHaveLength(1);
+    expect(mensagens[0]).toMatchObject({
+      titulo: '5 novas oportunidades, melhor nota 91',
+      url: '/oportunidades?veredito=encaixa&ordem=nota',
+    });
+    expect(resumo.notificadas).toBe(5);
+  });
+
+  it('não notifica de novo o que já foi notificado', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(notaPorId({ '0': 90 }));
+    const { notificador, mensagens } = notificadorFalso();
+    await executar([fonteFalsa('a', listagem(1)).fabrica], repositorio, modelo, 200, notificador);
+    await executar([], repositorio, modelo, 200, notificador);
+    expect(mensagens).toHaveLength(1);
+  });
+
+  it('sem aparelho inscrito, nada é marcado como notificado', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(notaPorId({ '0': 90 }));
+    const { notificador } = notificadorFalso(0);
+    const { resumo } = await executar([fonteFalsa('a', listagem(1)).fabrica], repositorio, modelo, 200, notificador);
+    expect(resumo.notificadas).toBe(0);
+    expect(estado.notificadas.size).toBe(0);
+  });
+
+  it('falha no envio não derruba a varredura', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { modelo } = modeloFalso(notaPorId({ '0': 90 }));
+    const notificador: Notificador = {
+      enviar: async () => {
+        throw new Error('serviço de push fora do ar');
+      },
+    };
+    const { resumo } = await executar([fonteFalsa('a', listagem(1)).fabrica], repositorio, modelo, 200, notificador);
+    expect(resumo).toMatchObject({ status: 'concluida', analisadas: 1, notificadas: 0 });
+  });
+
+  it('avisa por push uma única vez quando uma fonte chega a 3 falhas seguidas', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    const { notificador, mensagens } = notificadorFalso();
+    const quebrada = fonteFalsa('b', new Error('HTTP 503')).fabrica;
+    for (let i = 0; i < 4; i += 1) await executar([quebrada], repositorio, undefined, 200, notificador);
+
+    expect(mensagens.map((mensagem) => mensagem.titulo)).toEqual(['⚠️ b parou de responder']);
+    expect(mensagens[0]).toMatchObject({ url: '/fontes', corpo: '3 varreduras seguidas falharam. Veja os detalhes em Fontes.' });
   });
 });

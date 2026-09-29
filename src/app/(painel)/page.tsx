@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BotaoVarredura, type EstadoBotaoJson } from "@/components/botao-varredura";
 import { CartaoOportunidade } from "@/components/cartao-oportunidade";
+import { ConviteNotificacoes } from "@/components/convite-notificacoes";
 import { Aviso, CabecalhoPagina, EstadoVazio } from "@/components/estrutura";
 import { IconeEstrela, IconeLista, IconeRelogio, IconeAtualizar } from "@/components/icones";
 import { carregarConfiguracoes } from "@/core/db/configuracoes";
@@ -81,6 +82,8 @@ export default async function PaginaPainel() {
         descricao={hoje.charAt(0).toUpperCase() + hoje.slice(1)}
         acoes={<BotaoVarredura inicial={botaoJson} />}
       />
+
+      <ConviteNotificacoes />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Indicador

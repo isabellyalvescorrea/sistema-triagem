@@ -5,6 +5,8 @@ import type { CasePortfolio } from './db/portfolio';
 import type { ModeloIA } from './ia/modelo';
 import { montarPromptSistema, type FeedbackExemplo } from './ia/prompt';
 import { analisarPendentes, type AnaliseComOrigem, type PendenteParaAnalise, type ResultadoTriagem } from './ia/triagem';
+import type { Notificador } from './push/envio';
+import { mensagemFonteParou, mensagensDaVarredura, type OportunidadeNotificavel } from './push/mensagens';
 import type { Registrador } from './log';
 import { prefiltrar } from './prefiltro';
 import type { AnaliseIA, ModalidadeId, OportunidadeBruta, PerfilModalidade } from './tipos';
@@ -23,6 +25,9 @@ export const MAX_LOTES_POR_VARREDURA = 5;
 
 /** Teto de páginas de detalhe abertas por varredura; o que sobrar volta na próxima (ainda não está no banco). */
 export const MAX_DETALHES_POR_VARREDURA = 40;
+
+/** Falhas consecutivas de uma fonte que disparam o push "⚠️ [Fonte] parou de responder" (seção 6). */
+export const LIMITE_FALHAS_ALERTA = 3;
 
 export interface ResumoVarredura {
   status: 'concluida' | 'falhou' | 'fora_da_janela';
@@ -53,6 +58,15 @@ export interface RepositorioVarredura {
   registrarUsoIA(quantidade: number, agora: Date): Promise<number>;
   /** Portfólio ativo e os feedbacks mais recentes, para o prompt. */
   contextoTriagem(modalidade: ModalidadeId): Promise<{ portfolio: CasePortfolio[]; feedbacks: FeedbackExemplo[] }>;
+  /** Encaixa, com nota ≥ mínima, status `nova`, ainda não notificadas e analisadas desde `desde`. */
+  listarNotificaveis(modalidade: ModalidadeId, notaMinima: number, desde: Date): Promise<OportunidadeNotificavel[]>;
+  marcarNotificadas(ids: string[]): Promise<void>;
+}
+
+/** Envio de push. Sem chaves VAPID, a varredura segue sem notificar. */
+export interface NotificacaoVarredura {
+  notificador: Notificador;
+  nomeFonte: (id: string) => string;
 }
 
 /** O que a varredura precisa para analisar com IA. Sem isso, os pendentes aguardam a próxima. */
@@ -70,6 +84,7 @@ export interface EntradaVarredura {
   http: ClienteHttp;
   log: Registrador;
   triagem?: TriagemVarredura;
+  notificacao?: NotificacaoVarredura;
   agora?: () => Date;
 }
 
@@ -202,6 +217,7 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
   const detalhesDisponiveis = { restantes: MAX_DETALHES_POR_VARREDURA };
   let erroGeral: string | null = null;
   let triagem: ResultadoTriagem | undefined;
+  let notificadas = 0;
 
   try {
     const inativas = await repositorio.fontesInativas();
@@ -245,7 +261,11 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
         log.erro(`[${fabrica.id}] falhou: ${mensagem}`);
         try {
           const falhas = await repositorio.registrarSaudeFonte(fabrica.id, { sucesso: false, erro: mensagem }, agora());
-          if (falhas >= 3) log.aviso(`[${fabrica.id}] ${falhas} falhas consecutivas.`);
+          if (falhas >= LIMITE_FALHAS_ALERTA) log.aviso(`[${fabrica.id}] ${falhas} falhas consecutivas.`);
+          // Avisa uma vez só, quando chega ao limite; as falhas seguintes aparecem na tela Fontes.
+          if (falhas === LIMITE_FALHAS_ALERTA && entrada.notificacao) {
+            await enviarSemInterromper(entrada.notificacao.notificador, mensagemFonteParou(fabrica.nome, falhas), log);
+          }
         } catch (erroSaude) {
           log.erro(`[${fabrica.id}] não foi possível registrar a saúde da fonte: ${mensagemDe(erroSaude)}`);
         }
@@ -257,6 +277,13 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
       triagem = await triarPendentes(entrada, entrada.triagem, agora);
     } else {
       log.aviso('[ia] IA não configurada (GEMINI_API_KEY/GEMINI_MODEL): pendentes aguardam a próxima varredura.');
+    }
+
+    // 9. Notificar
+    if (entrada.notificacao) {
+      notificadas = await notificar(entrada, entrada.notificacao, agora);
+    } else {
+      log.aviso('[push] Web Push não configurado (chaves VAPID): nenhuma notificação enviada.');
     }
   } catch (erro) {
     erroGeral = mensagemDe(erro);
@@ -271,7 +298,7 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
     coletadas: porFonte.reduce((total, metricas) => total + metricas.listadas, 0),
     novas: porFonte.reduce((total, metricas) => total + metricas.salvas, 0),
     analisadas: triagem?.analises.length ?? 0,
-    notificadas: 0,
+    notificadas,
     requisicoesIa: triagem?.requisicoes ?? 0,
     erro:
       erroGeral ??
@@ -338,4 +365,63 @@ async function triarPendentes(
     log.aviso(`[ia] análise interrompida: ${resultado.parada.detalhe}. O restante fica para a próxima varredura.`);
   }
   return resultado;
+}
+
+async function enviarSemInterromper(
+  notificador: Notificador,
+  mensagem: Parameters<Notificador['enviar']>[0],
+  log: Registrador,
+): Promise<number> {
+  try {
+    return (await notificador.enviar(mensagem)).entregues;
+  } catch (erro) {
+    log.erro(`[push] não foi possível enviar "${mensagem.titulo}": ${mensagemDe(erro)}`);
+    return 0;
+  }
+}
+
+/**
+ * Etapa 9: notifica o que encaixa com nota ≥ notaMinimaNotificacao e ainda não foi notificado.
+ * Só considera análises recentes (até `idadeMaxHoras`), para uma inscrição nova não receber
+ * projetos antigos. Se nenhum aparelho recebeu, as oportunidades ficam para a próxima varredura.
+ * Uma falha aqui nunca derruba a varredura.
+ */
+async function notificar(
+  entrada: EntradaVarredura,
+  { notificador, nomeFonte }: NotificacaoVarredura,
+  agora: () => Date,
+): Promise<number> {
+  const { repositorio, config, log, modalidade } = entrada;
+  try {
+    const desde = new Date(agora().getTime() - config.idadeMaxHoras * 60 * 60 * 1000);
+    const notificaveis = await repositorio.listarNotificaveis(modalidade, config.notaMinimaNotificacao, desde);
+    if (notificaveis.length === 0) {
+      log.info('[push] nenhuma oportunidade nova para notificar.');
+      return 0;
+    }
+
+    let entregues = 0;
+    let inscricoes = 0;
+    for (const mensagem of mensagensDaVarredura(notificaveis, nomeFonte, agora())) {
+      const resultado = await notificador.enviar(mensagem);
+      entregues += resultado.entregues;
+      inscricoes = Math.max(inscricoes, resultado.inscricoes);
+    }
+
+    if (inscricoes === 0) {
+      log.aviso(`[push] ${notificaveis.length} oportunidade(s) para notificar, mas nenhum aparelho está inscrito.`);
+      return 0;
+    }
+    if (entregues === 0) {
+      log.aviso('[push] nenhuma notificação foi entregue; tenta de novo na próxima varredura.');
+      return 0;
+    }
+
+    await repositorio.marcarNotificadas(notificaveis.map((oportunidade) => oportunidade.id));
+    log.info(`[push] ${notificaveis.length} oportunidade(s) notificada(s) em ${inscricoes} aparelho(s).`);
+    return notificaveis.length;
+  } catch (erro) {
+    log.erro(`[push] notificação interrompida: ${mensagemDe(erro)}`);
+    return 0;
+  }
 }

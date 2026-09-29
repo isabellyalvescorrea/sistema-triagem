@@ -19,7 +19,8 @@
     "gerar-segredo-sessao": "tsx scripts/gerar-segredo-sessao.ts",
     "verificar-banco": "tsx --env-file-if-exists=.env.local scripts/verificar-banco.ts",
     "varredura": "tsx --env-file-if-exists=.env.local scripts/varredura.ts",
-    "avaliar-ia": "tsx --env-file-if-exists=.env.local scripts/avaliar-ia.ts"
+    "avaliar-ia": "tsx --env-file-if-exists=.env.local scripts/avaliar-ia.ts",
+    "gerar-chaves-vapid": "tsx scripts/gerar-chaves-vapid.ts"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
@@ -29,6 +30,7 @@
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "web-push": "^3.6.7",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -37,6 +39,7 @@
     "@types/node": "^22.20.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "tailwindcss": "^4",

@@ -6,10 +6,13 @@ import { Aviso, CabecalhoPagina, Secao } from "@/components/estrutura";
 import { IconeExterno, IconeMais } from "@/components/icones";
 import { carregarConfiguracoes } from "@/core/db/configuracoes";
 import { listarPortfolio } from "@/core/db/portfolio";
+import { contarInscricoes } from "@/core/db/push";
+import { lerAmbientePush } from "@/core/push/envio";
 import { bancoDoPainel } from "@/servidor/banco";
 import { alternarCase } from "../acoes";
 import { COOKIE_TEMA, lerTema } from "@/tema";
 import { FormularioAjustes, FormularioCase } from "./formularios";
+import { PainelNotificacoes } from "./notificacoes";
 import { SeletorTema } from "./seletor-tema";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -23,11 +26,13 @@ export default async function PaginaConfiguracoes() {
   const banco = bancoDoPainel();
   if (!banco.ok) return <Aviso tipo="atencao">O banco não está configurado: defina {banco.faltando.join(" e ")}.</Aviso>;
 
-  const [config, portfolio, armazenamento] = await Promise.all([
+  const [config, portfolio, armazenamento, aparelhos] = await Promise.all([
     carregarConfiguracoes(banco.db),
     listarPortfolio(banco.db),
     cookies(),
+    contarInscricoes(banco.db),
   ]);
+  const push = lerAmbientePush();
   const tema = lerTema(armazenamento.get(COOKIE_TEMA)?.value);
 
   return (
@@ -99,11 +104,12 @@ export default async function PaginaConfiguracoes() {
         </details>
       </Secao>
 
-      <Secao id="notificacoes" titulo="Notificações no celular">
-        <Aviso>
-          A ativação das notificações, o botão “Enviar notificação de teste” e o guia de instalação no Android/Samsung chegam na
-          fase 8 (PWA + Web Push).
-        </Aviso>
+      <Secao
+        id="notificacoes"
+        titulo="Notificações no celular"
+        descricao={`Chegam as oportunidades que encaixam com nota ${config.notaMinimaNotificacao} ou mais. Mais de 3 de uma vez viram um aviso só.`}
+      >
+        <PainelNotificacoes chavePublica={push.configurado ? push.vapid.publica : null} aparelhos={aparelhos} />
       </Secao>
     </div>
   );

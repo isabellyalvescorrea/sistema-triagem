@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { FeedbackExemplo } from '../ia/prompt';
 import { MAX_FEEDBACKS_NO_PROMPT } from '../ia/prompt';
 import type { OrigemVarredura, RepositorioVarredura, ResultadoSaudeFonte, ResumoVarredura } from '../pipeline';
+import type { OportunidadeNotificavel } from '../push/mensagens';
 import type { AnaliseIA, ModalidadeId, OportunidadeBruta } from '../tipos';
 import { ErroBanco, type ClienteBanco } from './cliente';
 import { listarPortfolio } from './portfolio';
@@ -118,6 +119,36 @@ const feedbackSchema = z.object({
   oportunidades: z.object({ titulo: z.string(), descricao: z.string() }),
 });
 
+const notificavelSchema = z.object({
+  id: z.string().uuid(),
+  titulo: z.string(),
+  nota: z.number(),
+  fonte: z.string(),
+  num_propostas: z.number().nullable(),
+  publicado_em: z.string().nullable(),
+  orcamento_texto: z.string().nullable(),
+  orcamento_min: z.coerce.number().nullable(),
+  orcamento_max: z.coerce.number().nullable(),
+});
+
+export function linhaParaNotificavel(linha: unknown): OportunidadeNotificavel {
+  const dados = notificavelSchema.parse(linha);
+  return {
+    id: dados.id,
+    titulo: dados.titulo,
+    nota: dados.nota,
+    fonte: dados.fonte,
+    numPropostas: dados.num_propostas,
+    publicadoEm: dados.publicado_em ? new Date(dados.publicado_em) : null,
+    orcamentoTexto: dados.orcamento_texto,
+    orcamentoMin: dados.orcamento_min,
+    orcamentoMax: dados.orcamento_max,
+  };
+}
+
+/** Teto de oportunidades lidas para notificar numa varredura (acima de 3 já vira uma notificação só). */
+const MAX_NOTIFICAVEIS = 50;
+
 export function criarRepositorioVarredura(db: ClienteBanco): RepositorioVarredura {
   return {
     async iniciarVarredura(origem: OrigemVarredura, inicio: Date) {
@@ -211,6 +242,32 @@ export function criarRepositorioVarredura(db: ClienteBanco): RepositorioVarredur
         salvas += count ?? 0;
       }
       return salvas;
+    },
+
+    async listarNotificaveis(modalidade, notaMinima, desde) {
+      const { data, error } = await db
+        .from('oportunidades')
+        .select('id, titulo, nota, fonte, num_propostas, publicado_em, orcamento_texto, orcamento_min, orcamento_max')
+        .eq('modalidade', modalidade)
+        .eq('status', 'nova')
+        .eq('veredito', 'encaixa')
+        .eq('notificada', false)
+        .gte('nota', notaMinima)
+        .gte('analisado_em', desde.toISOString())
+        .order('nota', { ascending: false })
+        .limit(MAX_NOTIFICAVEIS);
+      if (error) throw new ErroBanco('listar oportunidades para notificar', error);
+      return (data ?? []).map(linhaParaNotificavel);
+    },
+
+    async marcarNotificadas(ids) {
+      for (let i = 0; i < ids.length; i += TAMANHO_BLOCO_IDS) {
+        const { error } = await db
+          .from('oportunidades')
+          .update({ notificada: true })
+          .in('id', ids.slice(i, i + TAMANHO_BLOCO_IDS));
+        if (error) throw new ErroBanco('marcar oportunidades como notificadas', error);
+      }
     },
 
     usoIAHoje: (agora) => lerUsoIA(db, agora),

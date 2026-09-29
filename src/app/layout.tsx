@@ -23,6 +23,14 @@ export const metadata: Metadata = {
   description: "Triagem pessoal de oportunidades freelance.",
   applicationName: "Radar de Freelas",
   robots: { index: false, follow: false },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    // O /favicon.ico (src/app/favicon.ico) entra sozinho; o SVG fica nítido em telas densas.
+    icon: [{ url: "/icons/icone.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icons/icone-apple-180.png", sizes: "180x180" }],
+  },
+  appleWebApp: { capable: true, title: "Radar", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
 };
 
 /** A barra de status do celular acompanha o tema escolhido (escuro por padrão). */

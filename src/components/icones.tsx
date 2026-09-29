@@ -161,3 +161,30 @@ export const IconeMais = (p: PropsIcone) => (
     <path d="M12 5v14M5 12h14" />
   </Base>
 );
+
+export const IconeSino = (p: PropsIcone) => (
+  <Base {...p}>
+    <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z" />
+    <path d="M10 21h4" />
+  </Base>
+);
+
+export const IconeCelular = (p: PropsIcone) => (
+  <Base {...p}>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M11 18.5h2" />
+  </Base>
+);
+
+export const IconeBateria = (p: PropsIcone) => (
+  <Base {...p}>
+    <rect x="2.5" y="7" width="17" height="10" rx="2" />
+    <path d="M22 11v2M6 10.5v3M9.5 10.5v3M13 10.5v3" />
+  </Base>
+);
+
+export const IconeFechar = (p: PropsIcone) => (
+  <Base {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Base>
+);

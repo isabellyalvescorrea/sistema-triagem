@@ -1,4 +1,5 @@
 import { Navegacao, type GrupoNavegacao } from "@/components/navegacao";
+import { RegistroServiceWorker } from "@/components/registro-sw";
 import { modalidades } from "@/modalidades";
 import { exigirSessao } from "@/seguranca/servidor";
 import { sair } from "./acoes";
@@ -33,6 +34,7 @@ export default async function LayoutPainel({ children }: LayoutProps<"/">) {
   await exigirSessao();
   return (
     <div className="flex min-h-full flex-1">
+      <RegistroServiceWorker />
       <Navegacao grupos={montarMenu()} acaoSair={sair} />
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
