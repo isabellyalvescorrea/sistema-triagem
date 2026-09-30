@@ -329,10 +329,19 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
 7. **Painel:** as seis telas da seção 12.
 8. **PWA + Web Push:** manifest, service worker, inscrição, notificação de teste e guia Samsung.
 9. **GitHub Actions:** workflow, secrets, cron e botão manual ponta a ponta.
-10. **Adapter Workana:** mesma investigação da fase 4 antes de codar.
-11. **Investigação de novas fontes (GetNinjas, Trampos.co e BRFreelas):** para cada uma, o mesmo relatório da fase 4 (HTML no servidor ou JS, proteção anti-robô, `robots.txt`, campos disponíveis, categorias e volume). No GetNinjas, avaliar também o custo de créditos para responder pedidos. **Só implementar as viáveis**, com aprovação da usuária. Esta fase inclui a **deduplicação entre plataformas** (seção 6, etapa 3), necessária quando houver mais de uma fonte ativa.
+10. **Investigação da Workana:** mesma investigação da fase 4. Resultado em `docs/investigacao-workana.md`: todas as páginas de conteúdo respondem 403 com desafio anti-robô do Cloudflare, também a partir do GitHub Actions. **Não se contorna o desafio** (nada de navegador automatizado nem disfarce de robô). A integração vai pelos alertas oficiais por e-mail, na fase 13.
+11. **Investigação de novas fontes (GetNinjas, Trampos.co e BRFreelas):** o mesmo relatório da fase 4 para cada uma, em `docs/investigacao-fontes-fase11.md`. **Só implementar as viáveis**, com aprovação da usuária. Resultado:
+    - GetNinjas: inviável (pedidos só na área logada e pagos com créditos).
+    - Trampos.co: viável, mas quase só vagas CLT; fica para a modalidade CLT.
+    - BRFreelas: é uma agência, não um quadro de projetos.
 12. **Saúde e aprendizado:** alertas de fonte, consumo do Actions, aba Descartadas e feedback no prompt.
-13. **Futuro (não fazer agora):** Freelancer.com via API oficial, modalidades CLT e estágio.
+13. **Workana via alertas por e-mail (última fase):**
+    - A usuária ativa os alertas de projetos novos na Workana, que chegam a uma caixa de e-mail dedicada ao Radar.
+    - O worker lê essa caixa a cada varredura (credenciais só nos Secrets), extrai os projetos e os manda para a mesma triagem.
+    - Nenhuma requisição à Workana, nenhum login nela.
+    - Antes de codar, investigar o formato real dos e-mails.
+    - Inclui a **deduplicação entre plataformas** (seção 6, etapa 3), porque passa a haver duas fontes ativas.
+14. **Futuro (não fazer agora):** Freelancer.com via API oficial, modalidades CLT (Trampos.co é candidata) e estágio.
 
 ---
 
