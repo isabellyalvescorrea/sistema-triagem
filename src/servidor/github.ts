@@ -45,7 +45,9 @@ export async function dispararVarreduraManual(
 
   if (resposta.status === 204) return { ok: true };
   if (resposta.status === 404) {
-    return { ok: false, motivo: "workflow_ausente", mensagem: "O GitHub não encontrou o workflow de varredura (.github/workflows/varredura.yml) no main." };
+    return { ok: false, motivo: "workflow_ausente", mensagem:
+        "O GitHub respondeu 404: o GH_TOKEN não enxerga este repositório (em Repository access, escolha só o sistema-triagem) ou o workflow não está no main.",
+    };
   }
   if (resposta.status === 401 || resposta.status === 403) {
     return { ok: false, motivo: "sem_permissao", mensagem: "O GH_TOKEN expirou ou não tem permissão de Actions (leitura e escrita) neste repositório." };
