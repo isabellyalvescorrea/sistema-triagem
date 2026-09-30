@@ -1,0 +1,77 @@
+# Varredura do Radar de Freelas (CLAUDE.md, seção 13).
+#
+# - Agendada: de hora em hora, das 8h às 22h de Brasília (UTC−3), de segunda a sexta. O cron do
+#   GitHub é em UTC e pode atrasar; o script confere a janela em America/Sao_Paulo (com tolerância
+#   de 30 min) e, fora dela, só registra uma varredura "fora_da_janela".
+# - Manual: botão "Fazer varredura" do painel (POST /api/varredura → workflow_dispatch) ou a aba
+#   Actions do GitHub. Roda em qualquer horário.
+# - Nunca há duas varreduras ao mesmo tempo (concurrency), e a que chega espera a anterior.
+
+name: Varredura
+
+on:
+  schedule:
+    - cron: '0 11-23 * * 1-5' # 08h às 20h (BRT), seg a sex
+    - cron: '0 0-1 * * 2-6'   # 21h e 22h (BRT), seg a sex
+  workflow_dispatch:
+    inputs:
+      origem:
+        description: Origem registrada na varredura
+        type: choice
+        options: [manual, agendada]
+        default: manual
+      modo:
+        description: '"so-analise" manda os pendentes para a IA sem abrir nenhuma página'
+        type: choice
+        options: [completa, so-analise]
+        default: completa
+
+concurrency:
+  group: varredura
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  varredura:
+    name: Coletar, analisar e notificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+      GEMINI_MODEL_RESERVA: ${{ secrets.GEMINI_MODEL_RESERVA }}
+      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+      ORIGEM: ${{ github.event_name == 'workflow_dispatch' && inputs.origem || 'agendada' }}
+      MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || 'completa' }}
+    steps:
+      # O GitHub cobra o job inteiro: a duração gravada no banco conta desde aqui (src/core/actions.ts).
+      - name: Marcar o início do job
+        run: echo "RADAR_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Baixar o código
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Preparar o Node 22 (com cache do npm)
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Rodar a varredura
+        run: |
+          if [ "$MODO" = "so-analise" ]; then
+            npm run varredura -- --origem="$ORIGEM" --so-analise
+          else
+            npm run varredura -- --origem="$ORIGEM"
+          fi

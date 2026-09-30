@@ -23,7 +23,7 @@ export async function dispararVarreduraManual(
     return {
       ok: false,
       motivo: "nao_configurado",
-      mensagem: "O disparo manual ainda não foi configurado (GH_TOKEN e GH_REPO). Isso entra na fase 9.",
+      mensagem: "O disparo manual não está configurado: defina GH_TOKEN e GH_REPO na Vercel.",
     };
   }
 
@@ -44,10 +44,10 @@ export async function dispararVarreduraManual(
 
   if (resposta.status === 204) return { ok: true };
   if (resposta.status === 404) {
-    return { ok: false, motivo: "workflow_ausente", mensagem: "O workflow de varredura ainda não existe no GitHub (fase 9)." };
+    return { ok: false, motivo: "workflow_ausente", mensagem: "O GitHub não encontrou o workflow de varredura (.github/workflows/varredura.yml) no main." };
   }
   if (resposta.status === 401 || resposta.status === 403) {
-    return { ok: false, motivo: "sem_permissao", mensagem: "O GH_TOKEN não tem permissão para disparar o Actions deste repositório." };
+    return { ok: false, motivo: "sem_permissao", mensagem: "O GH_TOKEN expirou ou não tem permissão de Actions (leitura e escrita) neste repositório." };
   }
   return { ok: false, motivo: "erro", mensagem: `O GitHub respondeu HTTP ${resposta.status}.` };
 }
