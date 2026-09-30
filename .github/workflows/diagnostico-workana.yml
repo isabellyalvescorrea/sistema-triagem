@@ -1,0 +1,22 @@
+# Temporário (fase 10): verifica se a Workana desafia requisições vindas do GitHub Actions.
+name: Diagnóstico Workana
+on:
+  push:
+    branches: [diag/workana]
+permissions:
+  contents: read
+jobs:
+  sondar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Três requisições públicas, User-Agent honesto, 4 s de intervalo
+        env:
+          UA: 'RadarDeFreelas/1.0 (ferramenta pessoal de triagem; somente leitura de páginas públicas; no máximo 1 varredura por hora)'
+        run: |
+          for u in "https://www.workana.com/robots.txt" "https://www.workana.com/pt/jobs?language=pt" "https://www.workana.com/pt/jobs?language=pt&category=it-programming"; do
+            curl -s -A "$UA" -o corpo.html -D cab.txt -w "%{http_code} %{time_total}s " "$u"
+            grep -i "cf-mitigated" cab.txt | tr -d '\r' || true
+            echo " <- $u | titulo: $(grep -o '<title>[^<]*' corpo.html | head -1)"
+            sleep 4
+          done
