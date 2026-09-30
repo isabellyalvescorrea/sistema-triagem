@@ -394,7 +394,8 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
   - `src/core/agendamento.test.ts` lê os crons do workflow e confere, hora a hora numa semana, que eles caem exatamente na janela padrão (75 execuções por semana).
   - Secrets do repositório: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_MODEL_RESERVA`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Na Vercel, `GH_TOKEN` (fine-grained, só este repositório, Actions leitura e escrita) e `GH_REPO`.
   - Validar o workflow com `actionlint` antes de mudar.
-  - O disparo manual (`src/servidor/github.ts`) declara `Content-Type: application/json`. Sem isso, o `fetch` manda `text/plain` e o GitHub respondeu 404 ao botão em produção (um teste exige o cabeçalho).
+  - O disparo manual (`src/servidor/github.ts`) declara `Content-Type: application/json`. Um 404 do GitHub nesse disparo quase sempre é token sem acesso ao repositório privado (fine-grained com *Repository access* em "Public repositories"), não workflow ausente.
+  - **Não dá para validar o `GH_TOKEN` a partir deste ambiente de desenvolvimento:** o proxy injeta credenciais próprias nas chamadas à API do GitHub (até sem token a resposta é 200). O teste real é o botão em produção, que fala direto com o GitHub.
   - Execuções agendadas usam o workflow do **branch padrão** do repositório. Ele precisa ser o `main`, senão o cron roda código ainda não aprovado.
   - Primeira execução real (30/09/2026): 70 coletadas, 30 novas, 30 analisadas em 2 requisições, 241 s de job (setup com cache: 21 s). O modelo principal respondeu 503 e o reserva assumiu sozinho.
   - Este ambiente de desenvolvimento não acessa a API de Secrets do GitHub (bloqueio do proxy). Secrets novos são cadastrados pela usuária em Settings → Secrets and variables → Actions.
