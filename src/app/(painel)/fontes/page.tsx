@@ -7,7 +7,7 @@ import { fontesRegistradas } from "@/components/rotulos";
 import { carregarConfiguracoes } from "@/core/db/configuracoes";
 import { duracoesDoMes, saudeFontes, ultimasVarreduras, type Varredura } from "@/core/db/painel";
 import { lerUsoIA } from "@/core/db/uso-ia";
-import { COTA_MENSAL_ACTIONS_MIN, formatarQuando, minutosActions } from "@/core/formato";
+import { COTA_MENSAL_ACTIONS_MIN, LIMITE_ALERTA_ACTIONS, formatarQuando, minutosActions } from "@/core/formato";
 import { bancoDoPainel } from "@/servidor/banco";
 import { alternarFonte } from "../acoes";
 
@@ -82,7 +82,7 @@ export default async function PaginaFontes() {
           rotulo="GitHub Actions no mês"
           valor={minutosMes}
           maximo={COTA_MENSAL_ACTIONS_MIN}
-          detalhe={`Estimativa: ${duracoes.length} execuções, cada uma arredondada para cima em minutos.`}
+          detalhe={`Estimativa: ${duracoes.length} execuções, cada uma arredondada para cima em minutos. Você recebe um aviso no celular ao passar de ${Math.round(COTA_MENSAL_ACTIONS_MIN * LIMITE_ALERTA_ACTIONS)} minutos.`}
         />
       </div>
 

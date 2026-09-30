@@ -5,6 +5,7 @@ import type { OrigemVarredura, RepositorioVarredura, ResultadoSaudeFonte, Resumo
 import type { OportunidadeNotificavel } from '../push/mensagens';
 import type { AnaliseIA, ModalidadeId, OportunidadeBruta } from '../tipos';
 import { ErroBanco, type ClienteBanco } from './cliente';
+import { inicioDoMesSaoPaulo } from './painel';
 import { listarPortfolio } from './portfolio';
 import { lerUsoIA, registrarUsoIA } from './uso-ia';
 
@@ -268,6 +269,15 @@ export function criarRepositorioVarredura(db: ClienteBanco): RepositorioVarredur
           .in('id', ids.slice(i, i + TAMANHO_BLOCO_IDS));
         if (error) throw new ErroBanco('marcar oportunidades como notificadas', error);
       }
+    },
+
+    async duracoesDoMes(agora) {
+      const { data, error } = await db.from('varreduras').select('id, duracao_seg').gte('inicio', inicioDoMesSaoPaulo(agora));
+      if (error) throw new ErroBanco('ler duração das varreduras do mês', error);
+      return z
+        .array(z.object({ id: z.string(), duracao_seg: z.number().nullable() }))
+        .parse(data ?? [])
+        .map((linha) => ({ id: linha.id, duracaoSeg: linha.duracao_seg }));
     },
 
     usoIAHoje: (agora) => lerUsoIA(db, agora),

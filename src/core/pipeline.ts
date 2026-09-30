@@ -6,7 +6,8 @@ import type { ModeloIA } from './ia/modelo';
 import { montarPromptSistema, type FeedbackExemplo } from './ia/prompt';
 import { analisarPendentes, type AnaliseComOrigem, type PendenteParaAnalise, type ResultadoTriagem } from './ia/triagem';
 import type { Notificador } from './push/envio';
-import { mensagemFonteParou, mensagensDaVarredura, type OportunidadeNotificavel } from './push/mensagens';
+import { COTA_MENSAL_ACTIONS_MIN, cruzouLimiteActions, minutosActions } from './formato';
+import { mensagemCotaActions, mensagemFonteParou, mensagensDaVarredura, type OportunidadeNotificavel } from './push/mensagens';
 import type { Registrador } from './log';
 import { prefiltrar } from './prefiltro';
 import type { AnaliseIA, ModalidadeId, OportunidadeBruta, PerfilModalidade } from './tipos';
@@ -61,6 +62,8 @@ export interface RepositorioVarredura {
   /** Encaixa, com nota ≥ mínima, status `nova`, ainda não notificadas e analisadas desde `desde`. */
   listarNotificaveis(modalidade: ModalidadeId, notaMinima: number, desde: Date): Promise<OportunidadeNotificavel[]>;
   marcarNotificadas(ids: string[]): Promise<void>;
+  /** Duração de cada varredura do mês corrente (São Paulo), para estimar o consumo do Actions. */
+  duracoesDoMes(agora: Date): Promise<{ id: string; duracaoSeg: number | null }[]>;
 }
 
 /** Envio de push. Sem chaves VAPID, a varredura segue sem notificar. */
@@ -312,6 +315,7 @@ export async function executarVarredura(entrada: EntradaVarredura): Promise<Resu
 
   // 10. Fechar
   await repositorio.finalizarVarredura(idVarredura, resumo, fim);
+  await verificarCotaActions({ repositorio, notificacao: entrada.notificacao, idVarredura, agora: fim, log });
   log.info(
     `Varredura ${idVarredura} ${resumo.status}: ${resumo.coletadas} coletadas, ${resumo.novas} novas, ` +
       `${resumo.analisadas} analisadas (${resumo.requisicoesIa} requisições de IA), ${resumo.duracaoSeg}s.`,
@@ -423,5 +427,32 @@ async function notificar(
   } catch (erro) {
     log.erro(`[push] notificação interrompida: ${mensagemDe(erro)}`);
     return 0;
+  }
+}
+
+/**
+ * Alerta de saúde (seção 6): push quando o consumo estimado do Actions no mês cruza 80% da cota
+ * com esta varredura. Roda depois de fechar a varredura, com a duração já gravada. Nunca derruba nada.
+ */
+export async function verificarCotaActions(entrada: {
+  repositorio: RepositorioVarredura;
+  notificacao?: NotificacaoVarredura;
+  idVarredura: string;
+  agora: Date;
+  log: Registrador;
+}): Promise<boolean> {
+  const { repositorio, notificacao, idVarredura, agora, log } = entrada;
+  try {
+    const duracoes = await repositorio.duracoesDoMes(agora);
+    const depois = minutosActions(duracoes.map((item) => item.duracaoSeg));
+    const antes = minutosActions(duracoes.filter((item) => item.id !== idVarredura).map((item) => item.duracaoSeg));
+    if (!cruzouLimiteActions(antes, depois)) return false;
+
+    log.aviso(`[actions] consumo estimado do mês: ${depois} de ${COTA_MENSAL_ACTIONS_MIN} minutos.`);
+    if (notificacao) await enviarSemInterromper(notificacao.notificador, mensagemCotaActions(depois, COTA_MENSAL_ACTIONS_MIN), log);
+    return true;
+  } catch (erro) {
+    log.erro(`[actions] não foi possível conferir o consumo do mês: ${mensagemDe(erro)}`);
+    return false;
   }
 }

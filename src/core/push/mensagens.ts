@@ -113,6 +113,18 @@ export function mensagemTeste(agora: Date): MensagemPush {
   };
 }
 
+const inteiros = new Intl.NumberFormat('pt-BR');
+
+/** Alerta de saúde (seção 6): consumo estimado do Actions passou de 80% da cota do mês. */
+export function mensagemCotaActions(minutos: number, cota: number): MensagemPush {
+  return {
+    titulo: `⚠️ GitHub Actions em ${Math.floor((minutos / cota) * 100)}% da cota do mês`,
+    corpo: `${inteiros.format(minutos)} de ${inteiros.format(cota)} minutos usados. Se passar de 100%, as varreduras param até o mês virar.`,
+    url: '/fontes',
+    tag: 'cota-actions',
+  };
+}
+
 /** Alerta de saúde (seção 6): enviado quando a fonte chega a 3 falhas consecutivas. */
 export function mensagemFonteParou(nomeFonte: string, falhas: number): MensagemPush {
   return {

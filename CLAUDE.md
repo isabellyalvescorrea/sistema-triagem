@@ -408,3 +408,7 @@ Ao fim de cada fase, mostrar à usuária o que foi feito, como testar e o que el
   - Execuções agendadas usam o workflow do **branch padrão** do repositório. Ele precisa ser o `main`, senão o cron roda código ainda não aprovado.
   - Primeira execução real (30/09/2026): 70 coletadas, 30 novas, 30 analisadas em 2 requisições, 241 s de job (setup com cache: 21 s). O modelo principal respondeu 503 e o reserva assumiu sozinho.
   - Este ambiente de desenvolvimento não acessa a API de Secrets do GitHub (bloqueio do proxy). Secrets novos são cadastrados pela usuária em Settings → Secrets and variables → Actions.
+- **Saúde e aprendizado (fase 12):**
+  - Alerta de fonte: já vinha da fase 8 (push na 3ª falha seguida).
+  - Alerta de consumo do Actions: `verificarCotaActions` (em `src/core/pipeline.ts`) roda depois de fechar cada varredura, inclusive as "fora da janela". Compara o consumo estimado do mês sem e com a varredura atual (`minutosActions`) e manda o push só quando cruza 80% da cota (`cruzouLimiteActions`). Como o consumo do mês só cresce, o alerta sai uma vez por mês sem guardar estado. A tela Fontes já pinta o medidor de vermelho a partir de 80%.
+  - Aba Descartadas e feedback no prompt: já vinham das fases 6 e 7 (os 15 feedbacks mais recentes entram no prompt).

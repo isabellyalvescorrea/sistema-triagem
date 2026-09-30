@@ -104,3 +104,15 @@ export function minutosActions(duracoesSeg: (number | null)[]): number {
 }
 
 export const COTA_MENSAL_ACTIONS_MIN = 2000;
+
+/** Fração da cota mensal do Actions que dispara o push de alerta (CLAUDE.md, seção 6). */
+export const LIMITE_ALERTA_ACTIONS = 0.8;
+
+/**
+ * O consumo do mês só cresce, então "antes abaixo, depois no limite ou acima" acontece em uma
+ * única varredura por mês: o alerta sai uma vez, sem precisar guardar que já foi enviado.
+ */
+export function cruzouLimiteActions(minutosAntes: number, minutosDepois: number): boolean {
+  const limite = COTA_MENSAL_ACTIONS_MIN * LIMITE_ALERTA_ACTIONS;
+  return minutosAntes < limite && minutosDepois >= limite;
+}

@@ -6,6 +6,8 @@ import { registradorSilencioso } from './log';
 import {
   MAX_DETALHES_POR_VARREDURA,
   executarVarredura,
+  resumoForaDaJanela,
+  verificarCotaActions,
   removerRepetidos,
   type RepositorioVarredura,
   type ResultadoSaudeFonte,
@@ -41,6 +43,8 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     analises: new Map<string, AnaliseIA>(),
     usoIA: 0,
     notificadas: new Set<string>(),
+    /** Varreduras anteriores do mês (fora deste repositório em memória), com a duração em segundos. */
+    duracoesAnteriores: [] as number[],
   };
   const idDe = (o: OportunidadeBruta) => `${o.fonte}:${o.idExterno}`;
   const repositorio: RepositorioVarredura = {
@@ -108,6 +112,12 @@ function repositorioEmMemoria(existentes: Record<string, string[]> = {}, inativa
     },
     async marcarNotificadas(ids) {
       for (const id of ids) estado.notificadas.add(id);
+    },
+    async duracoesDoMes() {
+      return [
+        ...estado.duracoesAnteriores.map((duracaoSeg, i) => ({ id: `antiga-${i}`, duracaoSeg })),
+        ...estado.varreduras.map((v) => ({ id: v.id, duracaoSeg: v.resumo?.duracaoSeg ?? null })),
+      ];
     },
   };
   return { repositorio, estado };
@@ -517,4 +527,64 @@ describe('pipeline: notificações (etapa 9)', () => {
     expect(mensagens.map((mensagem) => mensagem.titulo)).toEqual(['⚠️ b parou de responder']);
     expect(mensagens[0]).toMatchObject({ url: '/fontes', corpo: '3 varreduras seguidas falharam. Veja os detalhes em Fontes.' });
   });
+});
+
+// 1.599 execuções de 1 min = 1.599 min; a cota é 2.000 e o alerta sai em 1.600 (80%).
+const quaseNoLimite = () => Array.from({ length: 1599 }, () => 30);
+
+describe('pipeline: alerta de consumo do GitHub Actions (seção 6)', () => {
+  it('avisa por push quando a varredura faz o mês cruzar 80% da cota', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.duracoesAnteriores = quaseNoLimite();
+    const { notificador, mensagens } = notificadorFalso();
+    await executar([], repositorio, undefined, 200, notificador);
+
+    expect(mensagens).toEqual([
+      {
+        titulo: '⚠️ GitHub Actions em 80% da cota do mês',
+        corpo: '1.600 de 2.000 minutos usados. Se passar de 100%, as varreduras param até o mês virar.',
+        url: '/fontes',
+        tag: 'cota-actions',
+      },
+    ]);
+  });
+
+  it('avisa uma vez só: as varreduras seguintes do mês não repetem o alerta', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.duracoesAnteriores = quaseNoLimite();
+    const { notificador, mensagens } = notificadorFalso();
+    await executar([], repositorio, undefined, 200, notificador);
+    await executar([], repositorio, undefined, 200, notificador);
+    await executar([], repositorio, undefined, 200, notificador);
+    expect(mensagens.filter((m) => m.tag === 'cota-actions')).toHaveLength(1);
+  });
+
+  it('abaixo de 80% não avisa', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.duracoesAnteriores = Array.from({ length: 100 }, () => 150);
+    const { notificador, mensagens } = notificadorFalso();
+    await executar([], repositorio, undefined, 200, notificador);
+    expect(mensagens).toEqual([]);
+  });
+
+  it('falha ao ler o consumo não derruba a varredura', async () => {
+    const { repositorio } = repositorioEmMemoria();
+    repositorio.duracoesDoMes = async () => {
+      throw new Error('banco fora do ar');
+    };
+    const { notificador } = notificadorFalso();
+    const { resumo } = await executar([], repositorio, undefined, 200, notificador);
+    expect(resumo.status).toBe('concluida');
+  });
+});
+
+describe('verificarCotaActions', () => {
+  it('ignora a própria varredura no "antes" e conta no "depois"', async () => {
+    const { repositorio, estado } = repositorioEmMemoria();
+    estado.duracoesAnteriores = quaseNoLimite();
+    const id = await repositorio.iniciarVarredura('agendada', AGORA);
+    await repositorio.finalizarVarredura(id, { ...resumoForaDaJanela(), duracaoSeg: 40 }, AGORA);
+    expect(await verificarCotaActions({ repositorio, idVarredura: id, agora: AGORA, log: registradorSilencioso })).toBe(true);
+  });
+
 });

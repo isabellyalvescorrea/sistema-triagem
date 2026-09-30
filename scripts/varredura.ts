@@ -17,7 +17,14 @@ import { criarModeloGemini, lerAmbienteIA } from "../src/core/ia/modelo";
 import { registradorConsole } from "../src/core/log";
 import { criarRepositorioInscricoes } from "../src/core/db/push";
 import { criarNotificador, lerAmbientePush } from "../src/core/push/envio";
-import { executarVarredura, resumoForaDaJanela, type OrigemVarredura, type RepositorioVarredura } from "../src/core/pipeline";
+import {
+  executarVarredura,
+  resumoForaDaJanela,
+  verificarCotaActions,
+  type NotificacaoVarredura,
+  type OrigemVarredura,
+  type RepositorioVarredura,
+} from "../src/core/pipeline";
 import type { OportunidadeBruta } from "../src/core/tipos";
 import { modalidades } from "../src/modalidades";
 
@@ -59,6 +66,25 @@ function repositorioSimulado(real: RepositorioVarredura): RepositorioVarredura {
     contextoTriagem: (modalidade) => real.contextoTriagem(modalidade),
     listarNotificaveis: async () => [],
     marcarNotificadas: async () => {},
+    duracoesDoMes: async () => [],
+  };
+}
+
+/** Web Push para a varredura e os alertas de saúde. Sem chaves VAPID (ou em simulação), não notifica. */
+function montarNotificacao(db: ReturnType<typeof obterClienteBanco>, simular: boolean): NotificacaoVarredura | undefined {
+  const ambientePush = lerAmbientePush();
+  if (simular) return undefined;
+  if (!ambientePush.configurado) {
+    console.warn(`⚠ Web Push não configurado (${ambientePush.faltando.join(", ")}): a varredura não notifica.`);
+    return undefined;
+  }
+  return {
+    notificador: criarNotificador({
+      repositorio: criarRepositorioInscricoes(db),
+      log: registradorConsole,
+      vapid: ambientePush.vapid,
+    }),
+    nomeFonte: (id: string) => nomesFontes.get(id) ?? id,
   };
 }
 
@@ -77,6 +103,14 @@ async function main() {
     if (!simular) {
       const id = await repositorioReal.iniciarVarredura(origem, agora);
       await repositorioReal.finalizarVarredura(id, resumoForaDaJanela(), agora);
+      // Mesmo sem coletar, a execução gastou minutos do Actions.
+      await verificarCotaActions({
+        repositorio: repositorioReal,
+        notificacao: montarNotificacao(db, simular),
+        idVarredura: id,
+        agora: new Date(),
+        log: registradorConsole,
+      });
     }
     return;
   }
@@ -91,21 +125,7 @@ async function main() {
   if (!ambienteIA.configurado) {
     console.warn(`⚠ IA não configurada (${ambienteIA.faltando.join(", ")}): só coleta; a análise fica para depois.`);
   }
-  const ambientePush = lerAmbientePush();
-  if (!ambientePush.configurado && !simular) {
-    console.warn(`⚠ Web Push não configurado (${ambientePush.faltando.join(", ")}): a varredura não notifica.`);
-  }
-  const notificacao =
-    ambientePush.configurado && !simular
-      ? {
-          notificador: criarNotificador({
-            repositorio: criarRepositorioInscricoes(db),
-            log: registradorConsole,
-            vapid: ambientePush.vapid,
-          }),
-          nomeFonte: (id: string) => nomesFontes.get(id) ?? id,
-        }
-      : undefined;
+  const notificacao = montarNotificacao(db, simular);
   let falhou = false;
 
   for (const modalidade of modalidades) {

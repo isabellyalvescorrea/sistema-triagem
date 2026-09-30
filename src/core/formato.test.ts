@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIGURACOES_PADRAO } from './config';
 import {
+  cruzouLimiteActions,
   faixaNota,
   formatarDataHora,
   formatarOrcamento,
@@ -79,5 +80,14 @@ describe('proximaVarredura', () => {
 describe('minutosActions', () => {
   it('arredonda cada execução para cima, com mínimo de 1 minuto', () => {
     expect(minutosActions([171, 60, 0, null, 61])).toBe(3 + 1 + 1 + 1 + 2);
+  });
+});
+
+describe('limite de alerta do Actions', () => {
+  it('só dispara na varredura que cruza 80% (1.600 de 2.000 minutos)', () => {
+    expect(cruzouLimiteActions(1599, 1600)).toBe(true);
+    expect(cruzouLimiteActions(1500, 1700)).toBe(true);
+    expect(cruzouLimiteActions(1600, 1602)).toBe(false);
+    expect(cruzouLimiteActions(1000, 1599)).toBe(false);
   });
 });
