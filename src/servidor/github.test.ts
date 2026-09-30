@@ -20,7 +20,10 @@ describe("disparo manual da varredura (workflow_dispatch)", () => {
     expect(chamadas[0].url).toBe("https://api.github.com/repos/usuaria/radar/actions/workflows/varredura.yml/dispatches");
     expect(chamadas[0].init.method).toBe("POST");
     expect(JSON.parse(String(chamadas[0].init.body))).toEqual({ ref: "main", inputs: { origem: "manual" } });
-    expect((chamadas[0].init.headers as Record<string, string>).Authorization).toBe("Bearer github_pat_teste");
+    const cabecalhos = chamadas[0].init.headers as Record<string, string>;
+    expect(cabecalhos.Authorization).toBe("Bearer github_pat_teste");
+    // Sem isso o fetch envia text/plain, e o GitHub pode não ler o corpo com o ref e as entradas.
+    expect(cabecalhos["Content-Type"]).toBe("application/json");
   });
 
   it("sem GH_TOKEN ou com GH_REPO malformado, não chama o GitHub", async () => {

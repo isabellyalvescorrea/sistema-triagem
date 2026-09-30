@@ -33,6 +33,7 @@ export async function dispararVarreduraManual(
       method: "POST",
       headers: {
         Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "radar-de-freelas",
